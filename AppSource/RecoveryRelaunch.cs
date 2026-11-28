@@ -90,7 +90,7 @@ internal static class RecoveryRelaunch
                 throw new InvalidOperationException("재실행 대기 프로세스를 시작하지 못했습니다.");
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             reason = "재실행 대기 프로그램 시작 실패: " + ex.GetType().Name;
             return false;
