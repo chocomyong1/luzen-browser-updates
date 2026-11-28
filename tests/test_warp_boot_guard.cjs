@@ -21,8 +21,9 @@ assert(warp.indexOf('RunVendorCliAsync(cli, "settings"')<warp.indexOf('RunVendor
 assert(warp.indexOf('configuredPort != port')<warp.indexOf('RunVendorCliAsync(cli, "connect"'));
 assert.doesNotMatch(warp,/RunVendorCliAsync\(cli, "mode"|Registry|ServiceController|powershell|cmd\.exe|Process\.Start\("[^"]+/i);
 assert.match(boot,/_nextBootBWarpConnectUtc = DateTime\.UtcNow\.AddMinutes\(2\)/);
-assert.match(boot,/_windowsBoot\.Enabled \|\| _bootCancelledByUser \|\| !_startTargets\.B/);
-assert.match(main,/if \(silentStartup && _windowsBoot\.Enabled && !_bootCancelledByUser && _startTargets\.B\)/);
+assert.match(boot,/\(!_windowsBoot\.Enabled && !IsRecoveryResumeTarget\("B"\)\)/);
+assert.match(boot,/_bootCancelledByUser \|\| \(!_startTargets\.B && !IsRecoveryResumeTarget\("B"\)\)/);
+assert.match(main,/if \(silentStartup && !_bootCancelledByUser &&\s*\(\(_windowsBoot\.Enabled && _startTargets\.B\) \|\| IsRecoveryResumeTarget\("B"\)\)\)/);
 assert.match(main,/await TryBootBLocalProxyConnectAsync\(\)/);
 assert(main.indexOf('await TryBootBLocalProxyConnectAsync()')<main.indexOf('await DualSystemNetwork.VerifyBRouteAsync()'));
 assert.match(main,/_moduleA\.StartAutomationOnBoot\(\)/);

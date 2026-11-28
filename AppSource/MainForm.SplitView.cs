@@ -105,7 +105,8 @@ internal sealed partial class MainForm
                 // prepare Cloudflare's LOCAL proxy when B is requested and
                 // its actual CLI settings match this port. Never enable a
                 // full-device WARP tunnel, which could reroute A as well.
-                if (silentStartup && _windowsBoot.Enabled && !_bootCancelledByUser && _startTargets.B)
+                if (silentStartup && !_bootCancelledByUser &&
+                    ((_windowsBoot.Enabled && _startTargets.B) || IsRecoveryResumeTarget("B")))
                     await TryBootBLocalProxyConnectAsync();
                 if (_bootCancelledByUser) return false;
                 await DualSystemNetwork.VerifyBRouteAsync();

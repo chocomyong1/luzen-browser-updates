@@ -10,6 +10,15 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // A second instance only waits for the existing one to close.
+        // It cannot acquire the GUI mutex, post site listings or kill VANTA.
+        if (args.Length > 0 &&
+            string.Equals(args[0], "--recovery-relaunch-helper", StringComparison.OrdinalIgnoreCase))
+        {
+            RecoveryRelaunch.RunHelper(args);
+            return;
+        }
+
         ApplicationConfiguration.Initialize();
 
         // An accidental second launch (including a Windows startup entry plus
@@ -52,6 +61,10 @@ internal static class Program
 
         // ItemMania sign-in is separate. AutomationForm keeps the official site
         // in a background WebView2 control without displaying a browser tab.
-        Application.Run(new MainForm(server, displayName));
+        string? recoverTargets = args.Length == 2 &&
+            string.Equals(args[0], "--recovery-resume", StringComparison.OrdinalIgnoreCase) &&
+            RecoveryRelaunch.IsValidTargets(args[1]) && args[1].Contains('B')
+            ? args[1] : null;
+        Application.Run(new MainForm(server, displayName, recoverTargets));
     }
 }
