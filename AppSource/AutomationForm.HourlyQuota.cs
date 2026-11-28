@@ -93,6 +93,9 @@ internal sealed partial class AutomationForm
     // checks fail. There is only one active recovery lane per system.
     private string _activeConnectionRecovery = "";
     private int _failedConnectionRecoveryProbes;
+    // The host may safely relaunch VANTA only after repeated B login recovery
+    // failures; a site's ambiguous POST result is never a restart trigger.
+    internal event Action? PersistentLoginRecoveryFailed;
 
     private void BeginConnectionRecovery(string kind)
     {
@@ -116,7 +119,15 @@ internal sealed partial class AutomationForm
         // navigation, establish a sustained outage. NotifyAutomationIssue
         // also groups all connection categories into a 15-minute incident.
         if (_schedulerRunning && _failedConnectionRecoveryProbes >= 2)
+        {
             NotifyAutomationIssue(category, details);
+            // Exactly the lower Telegram alert: B "사이트 로그인 복구 지연"
+            // after two failed read-only login probes. Not a failed site POST.
+            if (_system == "B" && kind == "login" &&
+                category == "사이트 로그인 복구 대기" &&
+                _failedConnectionRecoveryProbes == 2)
+                PersistentLoginRecoveryFailed?.Invoke();
+        }
     }
 
     // Only actionable failures should be sent. Normal manual pause/stop and

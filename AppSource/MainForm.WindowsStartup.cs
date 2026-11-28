@@ -15,7 +15,8 @@ internal sealed partial class MainForm
 
     private async Task TryBootBLocalProxyConnectAsync()
     {
-        if (!_windowsBoot.Enabled || _bootCancelledByUser || !_startTargets.B ||
+        if ((!_windowsBoot.Enabled && !IsRecoveryResumeTarget("B")) ||
+            _bootCancelledByUser || (!_startTargets.B && !IsRecoveryResumeTarget("B")) ||
             IsDisposed || Disposing || _nextBootBWarpConnectUtc > DateTime.UtcNow) return;
         // Throttle CLI checks across the 60-second B retry loop. A remains
         // active, while only B's proxy and external IP are revalidated.
@@ -81,6 +82,13 @@ internal sealed partial class MainForm
         if (_updateSettings.Automatic && !string.IsNullOrWhiteSpace(_updateSettings.FeedUrl))
             await CheckForUpdateAsync(automatic: true);
 
+        if (IsRecoveryResumeTarget("B"))
+        {
+            // Restore only systems that were actually running BEFORE the
+            // login-recovery incident, even if Windows autostart is disabled.
+            await ResumeAfterRecoveryRestartAsync();
+            return;
+        }
         if (!_windowsBoot.Enabled || _bootCancelledByUser || IsDisposed || Disposing || _installingUpdate)
             return;
         // The first A WebView2 and sign-in navigation initialize asynchronously
@@ -100,7 +108,8 @@ internal sealed partial class MainForm
 
     private void ScheduleBootBRetry()
     {
-        if (!_windowsBoot.Enabled || _bootCancelledByUser) return;
+        if ((!_windowsBoot.Enabled && !IsRecoveryResumeTarget("B")) ||
+            _bootCancelledByUser) return;
         if (!_bootBRetryAttached)
         {
             _bootBRetryTimer.Tick += async (_, _) => await TryBootBRetryAsync();
@@ -111,7 +120,8 @@ internal sealed partial class MainForm
 
     private async Task TryBootBRetryAsync()
     {
-        if (_bootBRetryChecking || _startingBoth || _bootCancelledByUser || !_windowsBoot.Enabled ||
+        if (_bootBRetryChecking || _startingBoth || _bootCancelledByUser ||
+            (!_windowsBoot.Enabled && !IsRecoveryResumeTarget("B")) ||
             IsDisposed || Disposing)
             return;
         _bootBRetryChecking = true;

@@ -41,8 +41,10 @@ internal sealed partial class MainForm : Form
         Text = "  로컬 목록 준비 · 사이트 페이지는 화면에 표시하지 않습니다."
     };
 
-    public MainForm(ServerInfo server, string username)
+    public MainForm(ServerInfo server, string username, string? recoveryResumeTargets = null)
     {
+        _recoveryResumeTargets = RecoveryRelaunch.IsValidTargets(recoveryResumeTargets) &&
+            recoveryResumeTargets!.Contains('B') ? recoveryResumeTargets : null;
         Text = "VANTA | 물품 · 자동등록 관리";
         Icon = new Icon(Settings.Asset("VANTA.ico"));
         StartPosition = FormStartPosition.CenterScreen;
@@ -82,6 +84,7 @@ internal sealed partial class MainForm : Form
         };
         _moduleB.ShareSiteQuotaWith(_moduleA);
         _moduleC.ShareSiteQuotaWith(_moduleA);
+        InitializeRecoveryRestart();
         InitializeMyListingsProgressBanner();
 
         var top = BuildToolbar();
