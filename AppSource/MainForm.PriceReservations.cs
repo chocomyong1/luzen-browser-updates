@@ -40,7 +40,7 @@ internal sealed partial class MainForm
         using var dialog = new Form
         {
             Text = "VANTA · 가격 수정 예약 현황", StartPosition = FormStartPosition.CenterParent,
-            Size = new Size(1090, 690), MinimumSize = new Size(850, 520),
+            Size = new Size(1090, 690), MinimumSize = new Size(920, 520),
             BackColor = UiTheme.Canvas, ForeColor = UiTheme.Text, Font = Font
         };
         var layout = new TableLayoutPanel
@@ -129,10 +129,13 @@ internal sealed partial class MainForm
         UiTheme.StyleButton(reserve);
         var cancelRequest = new Button { Text = "선택 요청 정리", Width = 158, Height = 34 };
         UiTheme.StyleButton(cancelRequest);
+        var cancelAll = new Button { Text = "미제출 예약 일괄취소", Width = 165, Height = 34 };
+        UiTheme.StyleButton(cancelAll);
         var refresh = new Button { Text = "새로고침", Width = 108, Height = 34 };
         UiTheme.StyleButton(refresh);
         bottom.Controls.Add(close);
         bottom.Controls.Add(cancelRequest);
+        bottom.Controls.Add(cancelAll);
         bottom.Controls.Add(reserve);
         bottom.Controls.Add(edit);
         bottom.Controls.Add(refresh);
@@ -160,6 +163,7 @@ internal sealed partial class MainForm
                 SitePriceEdit.AutomaticPriceSubmissionEnabled;
             var canCancel = selection.Count(CanClear);
             cancelRequest.Enabled = canCancel > 0;
+            cancelAll.Enabled = rows.Count > 0;
             if (selection.Count > 1)
             {
                 selectedCard.Text = $"선택 {selection.Count}건 · 정리 가능 {canCancel}건\n" +
@@ -228,7 +232,7 @@ internal sealed partial class MainForm
             var failures = new List<string>();
             int dismissed = 0;
             reconciling = true;
-            close.Enabled = refresh.Enabled = edit.Enabled = cancelRequest.Enabled = reserve.Enabled = grid.Enabled = false;
+            close.Enabled = refresh.Enabled = edit.Enabled = cancelRequest.Enabled = cancelAll.Enabled = reserve.Enabled = grid.Enabled = false;
             try
             {
                 for (var i = 0; i < cancellable.Count; i++)
@@ -263,6 +267,34 @@ internal sealed partial class MainForm
                 "가격 요청 정리 결과", MessageBoxButtons.OK,
                 failures.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         };
+        cancelAll.Click += (_, _) =>
+        {
+            var pending = rows.ToList();
+            var cancellable = pending.Where(row =>
+                IntegratedOwner(row.System).CanCancelUnsubmittedPriceReservation(row.Job, out _)).ToList();
+            if (cancellable.Count == 0)
+            {
+                MessageBox.Show(dialog, "지금 취소할 수 있는 미제출 예약이 없습니다.", "예약 일괄취소");
+                return;
+            }
+            if (MessageBox.Show(dialog,
+                $"미제출 가격 예약 {cancellable.Count}건을 취소할까요?\n사이트 가격과 제출 결과 확인이 필요한 요청은 그대로 둡니다.",
+                "예약 일괄취소", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+
+            var failures = new List<string>();
+            foreach (var row in cancellable)
+                if (!IntegratedOwner(row.System).TryCancelUnsubmittedPriceReservation(row.Job, out var problem))
+                    failures.Add($"{row.SystemName} · {row.Job.ListingNumber} · {problem}");
+
+            int cancelled = cancellable.Count - failures.Count;
+            Reload();
+            MessageBox.Show(dialog, $"취소 {cancelled}건 · 유지 {pending.Count - cancelled}건" +
+                (failures.Count == 0 ? "" : "\n\n" + string.Join("\n", failures)),
+                "예약 일괄취소 결과", MessageBoxButtons.OK,
+                failures.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        };
+
         edit.Click += (_, _) =>
         {
             if (!SitePriceEdit.AutomaticPriceSubmissionEnabled) return;
@@ -324,3 +356,4 @@ internal sealed partial class MainForm
         clock.Stop();
     }
 }
+
