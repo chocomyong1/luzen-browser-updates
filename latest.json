@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.46",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.46/LuzenBrowser_22.3.46_BinaryUpdate.zip",
-  "sha256": "0dceaf8e3645aa847a8beece4603309491b427213ff828159322e99b13129008",
+  "version": "22.3.47",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.47/LuzenBrowser_22.3.47_BinaryUpdate.zip",
+  "sha256": "babfcfcc90992a846182f2beb4cb8b3347c5bf6114d909057920418ad5dfb809",
   "format": "binary",
-  "releaseNotes": "v22.3.46 Gem Tracker 2.8.10.0과 연동해 모든 서버의 같은 레벨 구매글 가격을 자동으로 맞출 수 있습니다. 8·9레벨은 100~500원, 10레벨은 100~2,000원 차이에서만 동작합니다. 기본값은 OFF입니다."
+  "releaseNotes": "v22.3.47 기존 Gem Tracker의 시세 데이터를 받아 모든 서버의 같은 레벨 구매글 가격을 자동으로 맞출 수 있습니다. 8·9레벨은 100~500원, 10레벨은 100~2,000원 차이에서만 동작합니다. 기본값은 OFF입니다."
 }
