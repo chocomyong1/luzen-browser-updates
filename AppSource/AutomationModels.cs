@@ -65,8 +65,7 @@ internal sealed class ListingJob
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasVisibleSitePriceRequest =>
         !string.IsNullOrWhiteSpace(PendingSitePriceTarget) &&
-        (!RequiresReview || !string.Equals(PendingSitePriceTarget, DismissedSitePriceRequestTarget,
-            StringComparison.Ordinal));
+        !string.Equals(PendingSitePriceTarget, DismissedSitePriceRequestTarget, StringComparison.Ordinal);
     // Exact title captured from the authenticated OWN-list immediately before
     // a site price submission. Used only to detect unintended title changes
     // during read-only recovery after restart; NEVER an identity key.
@@ -348,3 +347,4 @@ internal sealed class AutomationConfiguration
         File.Move(temp, path, true);
     }
 }
+

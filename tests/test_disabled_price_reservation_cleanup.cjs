@@ -37,7 +37,7 @@ assert.match(ui, /MultiSelect = true/);
 assert.match(ui, /CanCancelUnsubmittedPriceReservation\(row\.Job, out _\)/);
 assert.match(ui, /await owner\.ReconcilePriceReservationAsync\(selected\.Job\)/);
 assert.match(ui, /problem = owner\.DismissPriceRequest\(selected\.Job\)/);
-assert.match(models, /!RequiresReview \|\| !string\.Equals\(PendingSitePriceTarget, DismissedSitePriceRequestTarget/);
+assert.match(models, /!string\.Equals\(PendingSitePriceTarget, DismissedSitePriceRequestTarget/);
 assert.match(scheduler, /_jobs\.Where\(j => j\.HasVisibleSitePriceRequest\)/);
 const dismiss = scheduler.slice(scheduler.indexOf('internal string? DismissPriceRequest('),
   scheduler.indexOf('internal async Task<string?> ReconcilePriceReservationAsync('));
@@ -55,3 +55,4 @@ assert.match(ui, /사이트에는 가격을 제출하지 않습니다/);
 assert.match(ui, /edit\.Enabled = selection\.Count == 1 && SitePriceEdit\.AutomaticPriceSubmissionEnabled/);
 assert.doesNotMatch(ui, /ExecuteScriptAsync|ApplySitePriceAsync|\.submit\(/);
 console.log('PASS safe stale-price holds, explicit local-only cancellation and per-system empty-state explanation');
+

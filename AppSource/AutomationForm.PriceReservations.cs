@@ -83,28 +83,33 @@ internal sealed partial class AutomationForm
 
     internal bool CanReconcilePriceReservation(ListingJob job) =>
         !_busy && !_myListingsImportRunning && !_sitePriceBatchRunning && !_siteRequestTraceActive &&
-        _jobs.Contains(job) && IsRegisteredOwnedBuyPriceTarget(job) && job.RequiresReview &&
-        job.LastStatus.Contains("가격", StringComparison.Ordinal) &&
+        _jobs.Contains(job) && IsRegisteredOwnedBuyPriceTarget(job) &&
+        ((job.RequiresReview && job.LastStatus.Contains("가격", StringComparison.Ordinal)) ||
+         !string.IsNullOrWhiteSpace(job.PriceEditSiteTitleSnapshot)) &&
         !job.PendingRepostAttemptUtc.HasValue && string.IsNullOrWhiteSpace(job.PendingRepostBeforeStamp) &&
         TrySitePrice(job.PendingSitePriceTarget, out _);
 
     internal bool CanDismissPriceRequest(ListingJob job) =>
         !_busy && !_myListingsImportRunning && !_sitePriceBatchRunning &&
-        _jobs.Contains(job) && job.RequiresReview && job.HasVisibleSitePriceRequest &&
+        _jobs.Contains(job) && job.HasVisibleSitePriceRequest &&
+        (job.RequiresReview || !string.IsNullOrWhiteSpace(job.PriceEditSiteTitleSnapshot)) &&
         !ReferenceEquals(job, _currentlyExecutingJob);
 
     internal string? DismissPriceRequest(ListingJob job)
     {
         if (!CanDismissPriceRequest(job)) return "이 요청은 지금 목록에서 정리할 수 없습니다.";
         string previous = job.DismissedSitePriceRequestTarget;
+        string previousApproval = job.SchedulerApprovedSitePriceTarget;
         try
         {
             job.DismissedSitePriceRequestTarget = job.PendingSitePriceTarget;
+            job.SchedulerApprovedSitePriceTarget = "";
             _config.Save();
         }
         catch (Exception ex)
         {
             job.DismissedSitePriceRequestTarget = previous;
+            job.SchedulerApprovedSitePriceTarget = previousApproval;
             return ex.Message;
         }
         AppendLog($"가격 요청 목록에서 정리 · 확인 기록 보관: {job.ListingNumber}");
@@ -150,10 +155,14 @@ internal sealed partial class AutomationForm
                 job.PendingSitePriceTarget = "";
                 job.PriceEditSiteTitleSnapshot = "";
                 job.RequiresReview = false;
-                job.Enabled = false;
-                job.NextDueUtc = DateTime.MaxValue;
-                job.LastStatus = result.ExactIdVerified ? "사이트 가격 확인 완료 · 자동 OFF" :
-                    "기존 사이트 가격 확인 · 미반영 요청 정리 · 자동 OFF";
+                if (previous.RequiresReview)
+                {
+                    job.Enabled = false;
+                    job.NextDueUtc = DateTime.MaxValue;
+                }
+                job.LastStatus = result.ExactIdVerified ? "사이트 가격 확인 완료" :
+                    "기존 사이트 가격 확인 · 미반영 요청 정리";
+                if (!job.Enabled) job.LastStatus += " · 자동 OFF";
                 _config.Jobs = _jobs.ToList();
                 _config.Save();
             }
@@ -247,3 +256,4 @@ internal sealed partial class AutomationForm
         return snapshots;
     }
 }
+

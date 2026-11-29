@@ -31,10 +31,9 @@ assert.match(ui, /owner\.ApplyIntegratedEdit/);
 assert.match(toolbar, /"가격 수정 예약 현황"/);
 assert.match(integrated, /"가격 예약 현황"/);
 assert.doesNotMatch(ui, /ExecuteScriptAsync|PostAsync|reInsert\(/);
-const bulkCancel = ui.slice(ui.indexOf('cancelAll.Click +='), ui.indexOf('edit.Click +='));
-assert.match(bulkCancel, /CanCancelUnsubmittedPriceReservation\(/);
-assert.match(bulkCancel, /TryCancelUnsubmittedPriceReservation\(/);
-assert.match(bulkCancel, /Reload\(\)/);
-assert.doesNotMatch(bulkCancel, /ReconcilePriceReservationAsync|DismissPriceRequest|ReserveSitePricesAsync/);
+assert.match(ui, /cancelAll\.Click \+= async \(_, _\) => await ClearRequestsAsync\(rows\.ToList\(\)\)/);
+assert.match(ui, /await owner\.ReconcilePriceReservationAsync\(selected\.Job\)/);
+assert.match(ui, /owner\.DismissPriceRequest\(selected\.Job\)/);
+assert.match(scheduler, /job\.DismissedSitePriceRequestTarget = job\.PendingSitePriceTarget;\s*job\.SchedulerApprovedSitePriceTarget = ""/);
 console.log('PASS independent verified site price, conditional ETA, A/B/C reservations and safe re-edit');
 

@@ -129,7 +129,7 @@ internal sealed partial class MainForm
         UiTheme.StyleButton(reserve);
         var cancelRequest = new Button { Text = "선택 요청 정리", Width = 158, Height = 34 };
         UiTheme.StyleButton(cancelRequest);
-        var cancelAll = new Button { Text = "미제출 예약 일괄취소", Width = 165, Height = 34 };
+        var cancelAll = new Button { Text = "가격 요청 일괄 정리", Width = 165, Height = 34 };
         UiTheme.StyleButton(cancelAll);
         var refresh = new Button { Text = "새로고침", Width = 108, Height = 34 };
         UiTheme.StyleButton(refresh);
@@ -218,13 +218,16 @@ internal sealed partial class MainForm
                 await IntegratedOwner(group.Key).ReserveSitePricesAsync(group.Select(row => row.Job).ToList());
             Reload();
         };
-        cancelRequest.Click += async (_, _) =>
+        async Task ClearRequestsAsync(List<PriceReservationRow> selection)
         {
-            var selection = SelectedRequests();
             var cancellable = selection.Where(CanClear).ToList();
-            if (cancellable.Count == 0) return;
+            if (cancellable.Count == 0)
+            {
+                MessageBox.Show(dialog, "지금 정리할 수 있는 가격 요청이 없습니다. 사이트 작업이 끝난 뒤 다시 시도할 수 있습니다.", "가격 요청 정리");
+                return;
+            }
             if (MessageBox.Show(dialog,
-                    $"선택한 가격 요청 {cancellable.Count}건을 정리할까요?\n\n" +
+                    $"가격 요청 {cancellable.Count}건을 정리할까요?\n\n" +
                     "미제출 요청은 취소하고, 확인 대기는 사이트에서 같은 등록번호의 가격을 조회합니다.\n" +
                     "확인되지 않은 요청은 이 목록에서 빼고 확인 기록을 보관합니다. 사이트에는 가격을 제출하지 않습니다.",
                     "선택 가격 요청 정리", MessageBoxButtons.YesNo,
@@ -266,35 +269,9 @@ internal sealed partial class MainForm
                 (failures.Count == 0 ? "" : "\n\n" + string.Join("\n", failures)),
                 "가격 요청 정리 결과", MessageBoxButtons.OK,
                 failures.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-        };
-        cancelAll.Click += (_, _) =>
-        {
-            var pending = rows.ToList();
-            var cancellable = pending.Where(row =>
-                IntegratedOwner(row.System).CanCancelUnsubmittedPriceReservation(row.Job, out _)).ToList();
-            if (cancellable.Count == 0)
-            {
-                MessageBox.Show(dialog, "지금 취소할 수 있는 미제출 예약이 없습니다.", "예약 일괄취소");
-                return;
-            }
-            if (MessageBox.Show(dialog,
-                $"미제출 가격 예약 {cancellable.Count}건을 취소할까요?\n사이트 가격과 제출 결과 확인이 필요한 요청은 그대로 둡니다.",
-                "예약 일괄취소", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-                MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-
-            var failures = new List<string>();
-            foreach (var row in cancellable)
-                if (!IntegratedOwner(row.System).TryCancelUnsubmittedPriceReservation(row.Job, out var problem))
-                    failures.Add($"{row.SystemName} · {row.Job.ListingNumber} · {problem}");
-
-            int cancelled = cancellable.Count - failures.Count;
-            Reload();
-            MessageBox.Show(dialog, $"취소 {cancelled}건 · 유지 {pending.Count - cancelled}건" +
-                (failures.Count == 0 ? "" : "\n\n" + string.Join("\n", failures)),
-                "예약 일괄취소 결과", MessageBoxButtons.OK,
-                failures.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-        };
-
+        }
+        cancelRequest.Click += async (_, _) => await ClearRequestsAsync(SelectedRequests());
+        cancelAll.Click += async (_, _) => await ClearRequestsAsync(rows.ToList());
         edit.Click += (_, _) =>
         {
             if (!SitePriceEdit.AutomaticPriceSubmissionEnabled) return;
