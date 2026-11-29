@@ -64,6 +64,9 @@ if (!MarketPriceAdvisor.CanMatchPrice(24000, 24100, "9") ||
     MarketPriceAdvisor.CanMatchPrice(24000, 24510, "9") ||
     MarketPriceAdvisor.CanMatchPrice(24000, 24101, "9") ||
     MarketPriceAdvisor.CanMatchPrice(24000, 23900, "9") ||
+    !MarketPriceAdvisor.CanMatchPrice(8400, 8500, "8") ||
+    MarketPriceAdvisor.CanMatchPrice(8400, 8510, "8") ||
+    MarketPriceAdvisor.CanMatchPrice(8400, 8490, "8") ||
     !MarketPriceAdvisor.CanMatchPrice(73200, 75200, "10") ||
     MarketPriceAdvisor.CanMatchPrice(73200, 75210, "10") ||
     MarketPriceAdvisor.CanMatchPrice(73200, 73290, "10"))

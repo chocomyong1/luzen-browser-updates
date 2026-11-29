@@ -81,7 +81,7 @@ internal static class MarketPriceAdvisor
         current is >= 1000 and <= 1_000_000_000 &&
         competitor is >= 1000 and <= 1_000_000_000 &&
         competitor % 10 == 0 && level is "8" or "9" or "10" &&
-        competitor - current >= 100 && competitor - current <= (level == "10" ? 2000 : 500);
+        competitor - current >= 100 && competitor - current <= (level switch { "8" => 100, "9" => 500, "10" => 2000, _ => 0 });
 
     private static MarketAdvice Wait(string reason) => new(MarketAdviceKind.Wait, null, reason, "—");
 }

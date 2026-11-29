@@ -66,6 +66,8 @@ internal sealed partial class MainForm
             _marketStatusTimer.Tick += (_, _) =>
             {
                 RefreshMarketStatus();
+                if (_autoMatchMarketPrices && _marketSnapshot is { } current)
+                    _ = MatchMarketPricesAsync(current);
                 if (_marketVisible && _marketSnapshot is not null && !_marketAdviceStaleShown &&
                     DateTime.UtcNow - _marketReceivedUtc > TimeSpan.FromSeconds(120))
                 {
@@ -160,7 +162,7 @@ internal sealed partial class MainForm
         {
             if (autoMatch.Checked && MessageBox.Show(this,
                 "이 실행 세션에서 전체 서버의 사이트 가격을 자동 수정합니다.\n" +
-                "같은 서버·레벨에서 100~500원 차이만 적용합니다. 10레벨은 최대 2,000원입니다. 10분 간격, 시간당 3회까지 시도합니다.",
+                "같은 서버·레벨에서 8레벨은 100원, 9레벨은 100~500원, 10레벨은 100~2,000원 차이만 적용합니다. 10분 간격, 시간당 3회까지 시도합니다.",
                 "자동 가격 맞춤", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 autoMatch.Checked = false;
