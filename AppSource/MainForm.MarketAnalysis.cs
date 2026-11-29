@@ -161,6 +161,7 @@ internal sealed partial class MainForm
         autoMatch.CheckedChanged += (_, _) =>
         {
             _autoMatchMarketPrices = autoMatch.Checked;
+            if (!autoMatch.Checked) _marketMatchRounds.Clear();
             autoMatch.Text = autoMatch.Checked ? "가격 맞춤 ON · 전체 서버" : "자동 가격 맞춤";
             if (autoMatch.Checked && _marketSnapshot is { } current)
                 _ = MatchMarketPricesAsync(current);

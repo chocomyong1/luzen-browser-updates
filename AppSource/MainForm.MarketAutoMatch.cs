@@ -8,6 +8,15 @@ internal sealed partial class MainForm
     private CheckBox? _marketAutoMatchToggle;
     private bool _autoMatchMarketPrices;
     private bool _marketMatchRunning;
+    private readonly Dictionary<string, MarketMatchRound> _marketMatchRounds = new(StringComparer.Ordinal);
+
+    private sealed class MarketMatchRound
+    {
+        public required long TargetPrice { get; init; }
+        public required DateTime ExpiresUtc { get; init; }
+        public required HashSet<(string System, string JobId)> Remaining { get; init; }
+        public bool Started { get; set; }
+    }
     private readonly Dictionary<string, DateTime> _marketLastListingAttemptUtc = new(StringComparer.Ordinal);
 
     private bool IsCurrentCompetitor(MarketBridgeSnapshot snapshot, MarketBridgeRow row)
@@ -31,21 +40,42 @@ internal sealed partial class MainForm
             {
                 if (!_autoMatchMarketPrices || _marketSnapshot != snapshot) break;
                 if (!IsCurrentCompetitor(snapshot, row)) continue;
-                DateTime retryBeforeUtc = DateTime.UtcNow.AddMinutes(-2);
+                DateTime now = DateTime.UtcNow;
+                string key = row.Server.Trim() + "|" + row.Level;
+                if (_marketMatchRounds.TryGetValue(key, out var round) &&
+                    (round.TargetPrice != row.CompetitorHighest || round.ExpiresUtc <= now || round.Remaining.Count == 0))
+                {
+                    _marketMatchRounds.Remove(key);
+                    round = null;
+                }
+
                 var candidates = MarketSystems.SelectMany(system =>
                 {
                     var owner = IntegratedOwner(system);
                     return owner.IntegratedEditJobs
-                        .Where(job => _marketLastListingAttemptUtc.GetValueOrDefault(job.ListingNumber) <= retryBeforeUtc &&
-                            owner.CanAutoMatchMarketPrice(job, row))
-                        .Select(job => (Owner: owner, Job: job));
+                        .Where(job => AutomationForm.IsMarketPriceMatchTarget(job, row))
+                        .Select(job => (System: system, Owner: owner, Job: job));
                 }).ToList();
 
-                // The limit is shared across accounts. Try one eligible listing per market.
-                if (candidates.Count == 0) continue;
-                string key = row.Server.Trim() + "|" + row.Level;
-                if (!CheckMarketMatchLimit(key, reserve: false)) continue;
-                var candidate = candidates.OrderBy(x => x.Job.VerifiedSitePriceUtc).First();
+                if (candidates.Count == 0 || (round is null && !CheckMarketMatchLimit(key, reserve: false)))
+                    continue;
+                if (round is null)
+                {
+                    round = new MarketMatchRound
+                    {
+                        TargetPrice = row.CompetitorHighest,
+                        ExpiresUtc = now.AddMinutes(30),
+                        Remaining = candidates.Select(x => (x.System, x.Job.Id)).ToHashSet()
+                    };
+                    _marketMatchRounds[key] = round;
+                }
+
+                var candidate = candidates
+                    .Where(x => round.Remaining.Contains((x.System, x.Job.Id)) &&
+                        _marketLastListingAttemptUtc.GetValueOrDefault(x.Job.ListingNumber) <= now.AddMinutes(-2) &&
+                        x.Owner.CanAutoMatchMarketPrice(x.Job, row))
+                    .OrderBy(x => x.Job.VerifiedSitePriceUtc).FirstOrDefault();
+                if (candidate.Job is null) continue;
                 _marketLastListingAttemptUtc[candidate.Job.ListingNumber] = DateTime.UtcNow;
                 await candidate.Owner.MatchMarketPriceAsync(candidate.Job, row, () =>
                 {
@@ -57,8 +87,15 @@ internal sealed partial class MainForm
                             current.CompetitorHighest == row.CompetitorHighest &&
                             IsCurrentCompetitor(latest, current)))
                         throw new InvalidOperationException("자동 가격 맞춤이 꺼졌거나 최신 경쟁가가 변경되었습니다.");
-                    if (!CheckMarketMatchLimit(key, reserve: true))
-                        throw new InvalidOperationException("서버·레벨별 자동 가격 맞춤 한도에 도달했습니다.");
+                    if (round.ExpiresUtc <= DateTime.UtcNow || _marketMatchRounds.GetValueOrDefault(key) != round)
+                        throw new InvalidOperationException("서버·레벨별 자동 가격 맞춤 작업이 종료됐습니다.");
+                    if (!round.Started)
+                    {
+                        if (!CheckMarketMatchLimit(key, reserve: true))
+                            throw new InvalidOperationException("서버·레벨별 자동 가격 맞춤 한도에 도달했습니다.");
+                        round.Started = true;
+                    }
+                    round.Remaining.Remove((candidate.System, candidate.Job.Id));
                 });
             }
         }
@@ -100,8 +137,11 @@ internal sealed partial class AutomationForm
         !_busy && !_myListingsImportRunning && !_sitePriceBatchRunning && !_siteRequestTraceActive &&
         !_loginRecoveryRecheckRunning && _loginRecoveryPauseUntilUtc <= DateTime.UtcNow &&
         (_system is not ("B" or "C") || DualSystemNetwork.IsRouteVerified(_system)) &&
+        IsMarketPriceMatchTarget(job, row) && CanRunNow(job, out _);
+
+    internal static bool IsMarketPriceMatchTarget(ListingJob job, MarketBridgeRow row) =>
         MarketPriceAdvisor.IsAutoMatchListingNumber(job.ListingNumber) &&
-        IsRegisteredOwnedBuyPriceTarget(job) && !job.RequiresReview && CanRunNow(job, out _) &&
+        IsRegisteredOwnedBuyPriceTarget(job) && !job.RequiresReview &&
         string.IsNullOrEmpty(job.PendingSitePriceTarget) &&
         MarketPriceAdvisor.MatchesAutoMatchListing(row, job.Game, job.OriginalTradeSide, job.Server, job.Title) &&
         TrySitePrice(string.IsNullOrEmpty(job.VerifiedSitePrice) ? job.Price : job.VerifiedSitePrice, out long price) &&
