@@ -41,7 +41,7 @@ internal sealed partial class MainForm
                 // The limit is shared across accounts. Try one eligible listing per market.
                 if (candidates.Count == 0) continue;
                 string key = row.Server.Trim() + "|" + row.Level;
-                if (!ReserveMarketMatchAttempt(key)) continue;
+                if (!CheckMarketMatchLimit(key, reserve: false)) continue;
                 var candidate = candidates.OrderBy(x => x.Job.VerifiedSitePriceUtc).First();
                 await candidate.Owner.MatchMarketPriceAsync(candidate.Job, row, () =>
                 {
@@ -53,6 +53,8 @@ internal sealed partial class MainForm
                             current.CompetitorHighest == row.CompetitorHighest &&
                             IsCurrentCompetitor(latest, current)))
                         throw new InvalidOperationException("자동 가격 맞춤이 꺼졌거나 최신 경쟁가가 변경되었습니다.");
+                    if (!CheckMarketMatchLimit(key, reserve: true))
+                        throw new InvalidOperationException("서버·레벨별 자동 가격 맞춤 한도에 도달했습니다.");
                 });
             }
         }
@@ -63,7 +65,7 @@ internal sealed partial class MainForm
         finally { _marketMatchRunning = false; }
     }
 
-    private static bool ReserveMarketMatchAttempt(string key)
+    private static bool CheckMarketMatchLimit(string key, bool reserve)
     {
         string path = Path.Combine(Settings.UserDirectory, "vanta-market-match-attempts.json");
         DateTime now = DateTime.UtcNow;
@@ -75,6 +77,7 @@ internal sealed partial class MainForm
             .Where(time => time > now.AddHours(-1)).ToList() ?? [];
         if (recent.Count >= 3 || recent.Any(time => time > now.AddMinutes(-10))) return false;
 
+        if (!reserve) return true;
         recent.Add(now);
         attempts[key] = recent;
         foreach (string expired in attempts.Where(entry =>
@@ -92,7 +95,7 @@ internal sealed partial class AutomationForm
     internal bool CanAutoMatchMarketPrice(ListingJob job, MarketBridgeRow row) =>
         !_busy && !_myListingsImportRunning && !_sitePriceBatchRunning && !_siteRequestTraceActive &&
         MarketPriceAdvisor.IsAutoMatchListingNumber(job.ListingNumber) &&
-        IsRegisteredOwnedBuyPriceTarget(job) && !job.RequiresReview &&
+        IsRegisteredOwnedBuyPriceTarget(job) && !job.RequiresReview && CanRunNow(job, out _) &&
         string.IsNullOrEmpty(job.PendingSitePriceTarget) &&
         MarketPriceAdvisor.MatchesAutoMatchListing(row, job.Game, job.OriginalTradeSide, job.Server, job.Title) &&
         TrySitePrice(string.IsNullOrEmpty(job.VerifiedSitePrice) ? job.Price : job.VerifiedSitePrice, out long price) &&

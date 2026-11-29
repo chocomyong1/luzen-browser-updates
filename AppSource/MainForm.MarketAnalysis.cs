@@ -113,7 +113,7 @@ internal sealed partial class MainForm
         if (_marketButton is not null) _marketButton.Text = "시세 분석";
         _module.BringToFront();
         RefreshSystemLabel();
-        _status.Text = $"  시스템 {_activeSystem} 자동등록 현황 · 시세 추적기는 Firefox에서 별도 실행됩니다.";
+        _status.Text = $"  시스템 {_activeSystem} 자동등록 현황 · Gem Tracker 연결 상태는 시세 분석에서 확인할 수 있습니다.";
     }
 
     private void BuildMarketView()
@@ -567,7 +567,7 @@ internal sealed partial class MainForm
         }
         if (_marketSnapshot is null)
         {
-            _marketConnection.Text = "자동 연결 대기 · Firefox Gem Tracker v2.8.9.5 이상 필요";
+            _marketConnection.Text = "자동 연결 대기 · Gem Tracker v2.8.9.5 이상 필요";
             _marketConnection.ForeColor = UiTheme.Warning;
             _marketSummary.Text = "연결 코드 입력 불필요 · Firefox 구매 목록에서 추적기 실행 → 다음 정상 시세 검사 후 자동 표시 · 자동등록과 무관";
             return;
@@ -582,3 +582,4 @@ internal sealed partial class MainForm
             (stale ? " · ⚠ 현재 실시간 시세가 아닙니다. Firefox를 확인하세요." : " · 추적기 주기에 맞춰 관측");
     }
 }
+
