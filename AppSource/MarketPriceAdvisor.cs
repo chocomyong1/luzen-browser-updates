@@ -60,10 +60,24 @@ internal static class MarketPriceAdvisor
         savedPrice >= 1000 && proposal > savedPrice && proposal % 10 == 0 &&
         proposal <= 1_000_000_000;
 
+    private static readonly Regex AutoMatchGemLevel = new(
+        @"(?<!\d)([0-9]{1,2})\s*(?:(?:\+\s*)?(?:레벨|렙|lv|level)(?![0-9])|(?:겁화|작열|멸화|홍염|광휘|겁작|작겁)|[겁작](?=$|[^\p{L}]))",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     internal static bool MatchesAutoMatchListing(MarketBridgeRow market, string? game,
-        string? tradeSide, string? server, string? title) =>
-        MatchesBuyListing(market, game, tradeSide, server, title) &&
-        Regex.IsMatch(title!, @"보석|겁화|작열|멸화|홍염|광휘");
+        string? tradeSide, string? server, string? title)
+    {
+        if (game?.Contains("로스트아크", StringComparison.OrdinalIgnoreCase) != true ||
+            tradeSide != "구매" ||
+            !string.Equals(server?.Trim(), market.Server.Trim(), StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(title)) return false;
+
+        var matches = AutoMatchGemLevel.Matches(title);
+        if (matches.Count == 0 || matches.Any(match => match.Groups[1].Value != market.Level))
+            return false;
+        return Regex.IsMatch(title, @"보석|겁화|작열|멸화|홍염|광휘|겁작|작겁") ||
+            matches.Any(match => match.Value.EndsWith('겁') || match.Value.EndsWith('작'));
+    }
 
     internal static bool IsAutoMatchListingNumber(string? number) =>
         number is { Length: 16 } && Regex.IsMatch(number, @"\A[0-9]{16}\z");

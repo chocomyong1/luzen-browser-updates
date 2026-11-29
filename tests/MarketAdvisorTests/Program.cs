@@ -91,6 +91,13 @@ if (!MarketPriceAdvisor.CanUseTrackerCompetitor(sample, 1) ||
     MarketPriceAdvisor.CanUseTrackerCompetitor(sample.WithValues(competitorHighest: 0), 1))
     throw new Exception("Legacy tracker matching requires an explicit competitor price and verified own baseline.");
 
+foreach (string title in new[] { "10겁작 구매합니다", "10작10겁 구매합니다", "+ 10 + 레벨 겁화작열 삽니다" })
+    if (!MarketPriceAdvisor.MatchesAutoMatchListing(sample, "로스트아크", "구매", sample.Server, title))
+        throw new Exception($"Supported gem title was skipped: {title}");
+foreach (string title in new[] { "10작9겁 구매합니다", "10겁화 7레벨 보석 구매", "10작업 구매합니다" })
+    if (MarketPriceAdvisor.MatchesAutoMatchListing(sample, "로스트아크", "구매", sample.Server, title))
+        throw new Exception($"Ambiguous or different-level title was selected: {title}");
+
 // Test fixture cloning without changing MarketBridgeRow's mutable wire schema.
 static class MarketRowTestExtensions
 {
