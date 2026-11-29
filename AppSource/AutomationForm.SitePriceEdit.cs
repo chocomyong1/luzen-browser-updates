@@ -1216,7 +1216,7 @@ internal sealed partial class AutomationForm
                 form = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
                     SitePriceEdit.BuildEditFormScript(job.ListingNumber, current.ToString(), desired.ToString(), false,
                         siteTitleSnapshot, nativeSingleApproval || diagnosticOnly,
-                        restoreCurrentTitle: !diagnosticOnly && marketMatch is null)));
+                        restoreCurrentTitle: !diagnosticOnly)));
                 if (form.Status is "ready" or "diagnostic") break;
             }
             if (diagnosticOnly)
@@ -1341,7 +1341,7 @@ internal sealed partial class AutomationForm
                 var result = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
                     SitePriceEdit.BuildEditFormScript(job.ListingNumber, current.ToString(), desired.ToString(), true,
                         siteTitleSnapshot, nativeSingleApproval, trustedOneClick: true, nativeKeyboardPrice: true,
-                        restoreCurrentTitle: marketMatch is null)));
+                        restoreCurrentTitle: true)));
                 submitScriptNote = result.Message;
                 if (result.Status != "input-ready")
                     throw new InvalidOperationException("사이트 가격 입력칸 검증 실패: " + result.Message);
@@ -1909,3 +1909,4 @@ internal sealed partial class AutomationForm
         AppendLog(_sitePriceEditDialogWarning);
     }
 }
+
