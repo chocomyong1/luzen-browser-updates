@@ -60,7 +60,7 @@ string payload = JsonSerializer.Serialize(new
     rows = new[]
     {
         new { server = "카마인", level = "10", highest = 97000,
-            competitorHighest = 97000, median = 93000,
+            competitorHighest = 97000, competitorListingNumber = "2026112200123456", median = 93000,
             normalMax = 96000, myPrice = 94000, distinct = 12, total = 19,
             highCount = 1, basis = "자동" }
     }
@@ -93,7 +93,7 @@ if (await SendAsync(payload, pairedToken) != HttpStatusCode.NoContent)
 MarketBridgeSnapshot actual = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
 if (actual.Rows.Count != 1 || actual.Rows[0].Server != "카마인" ||
     actual.Rows[0].Highest != 97000 || actual.Rows[0].CompetitorHighest != 97000 ||
-    actual.Rows[0].MyPrice != 94000)
+    actual.Rows[0].MyPrice != 94000 || actual.Rows[0].CompetitorListingNumber != "2026112200123456")
     throw new Exception("Aggregated market fields changed in transit.");
 
 Console.WriteLine("PASS VANTA automatic loopback-only pairing, CORS rejection, and read-only authenticated market payload");

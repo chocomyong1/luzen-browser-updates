@@ -60,5 +60,19 @@ internal static class MarketPriceAdvisor
         savedPrice >= 1000 && proposal > savedPrice && proposal % 10 == 0 &&
         proposal <= 1_000_000_000;
 
+    internal static bool MatchesAutoMatchListing(MarketBridgeRow market, string? game,
+        string? tradeSide, string? server, string? title) =>
+        MatchesBuyListing(market, game, tradeSide, server, title) &&
+        Regex.IsMatch(title!, @"보석|겁화|작열|멸화|홍염|광휘");
+
+    internal static bool IsAutoMatchListingNumber(string? number) =>
+        number is { Length: 16 } && Regex.IsMatch(number, @"\A[0-9]{16}\z");
+
+    internal static bool CanMatchPrice(long current, long competitor, string level) =>
+        current is >= 1000 and <= 1_000_000_000 &&
+        competitor is >= 1000 and <= 1_000_000_000 &&
+        competitor % 10 == 0 && level is "8" or "9" or "10" &&
+        competitor - current >= 100 && competitor - current <= (level == "10" ? 2000 : 500);
+
     private static MarketAdvice Wait(string reason) => new(MarketAdviceKind.Wait, null, reason, "—");
 }

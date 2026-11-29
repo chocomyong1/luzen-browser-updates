@@ -57,6 +57,7 @@ internal sealed partial class MainForm
                         _marketAdviceStaleShown = false;
                         RefreshMarketFilters();
                         RefreshMarketGrid();
+                        _ = MatchMarketPricesAsync(snapshot);
                     }));
                 }
                 catch (InvalidOperationException) { } // Window closing.
@@ -130,7 +131,7 @@ internal sealed partial class MainForm
 
         var heading = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 3, BackColor = UiTheme.Surface
+            Dock = DockStyle.Fill, ColumnCount = 4, BackColor = UiTheme.Surface
         };
         heading.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
         heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -149,7 +150,27 @@ internal sealed partial class MainForm
         heading.Controls.Add(_marketConnection, 1, 0);
         var close = IntegratedButton("단일 화면으로", 129, DisableMarketView);
         close.Anchor = AnchorStyles.Right;
-        heading.Controls.Add(close, 2, 0);
+        heading.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
+        var autoMatch = _marketAutoMatchToggle = new CheckBox
+        {
+            Text = "자동 가격 맞춤", Checked = _autoMatchMarketPrices,
+            ForeColor = UiTheme.Text, Dock = DockStyle.Fill
+        };
+        autoMatch.CheckedChanged += (_, _) =>
+        {
+            if (autoMatch.Checked && MessageBox.Show(this,
+                "이 실행 세션에서 전체 서버의 사이트 가격을 자동 수정합니다.\n" +
+                "같은 서버·레벨에서 100~500원 차이만 적용합니다. 10레벨은 최대 2,000원입니다. 10분 간격, 시간당 3회까지 시도합니다.",
+                "자동 가격 맞춤", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                autoMatch.Checked = false;
+            _autoMatchMarketPrices = autoMatch.Checked;
+            autoMatch.Text = autoMatch.Checked ? "가격 맞춤 ON · 전체 서버" : "자동 가격 맞춤";
+            if (autoMatch.Checked && _marketSnapshot is { } current)
+                _ = MatchMarketPricesAsync(current);
+        };
+        heading.Controls.Add(autoMatch, 2, 0);
+        heading.Controls.Add(close, 3, 0);
         layout.Controls.Add(heading, 0, 0);
 
         var filters = new FlowLayoutPanel

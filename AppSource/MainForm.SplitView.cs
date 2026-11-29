@@ -196,6 +196,7 @@ internal sealed partial class MainForm
 
     private void StopSelectedSystems()
     {
+        if (_marketAutoMatchToggle is not null) _marketAutoMatchToggle.Checked = false;
         if (!(_activeSystem == "C" && !_splitActive))
         {
             _bootCancelledByUser = true;

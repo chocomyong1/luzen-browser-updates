@@ -940,7 +940,8 @@ internal sealed partial class AutomationForm
 
     private async Task<bool> ApplySitePriceAsync(ListingJob? explicitJob, bool bulkApproval,
         bool fromScheduler = false, bool nativeSingleApproval = false, long? manuallyApprovedPrice = null,
-        bool diagnosticOnly = false, bool backgroundApproved = false)
+        bool diagnosticOnly = false, bool backgroundApproved = false,
+        MarketBridgeRow? marketMatch = null, Action? beforeMarketSubmit = null)
     {
         _lastSitePriceEditFailure = "";
         if (fromScheduler)
@@ -1047,7 +1048,7 @@ internal sealed partial class AutomationForm
                 "가격·제목은 입력하지 않으며 사이트에 제출하지 않습니다. 계속할까요?",
                 "읽기 전용 수정폼 검사", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
-        if (_schedulerRunning && !fromScheduler) PauseScheduler();
+        if (_schedulerRunning && !fromScheduler && marketMatch is null) PauseScheduler();
         _busy = true;
         _activeSitePriceJob = job;
         _state.Text = "사이트 가격 수정 대상 확인 중";
@@ -1087,6 +1088,12 @@ internal sealed partial class AutomationForm
             if (!string.IsNullOrWhiteSpace(records[0].Server) &&
                 !string.Equals(records[0].Server.Trim(), job.Server.Trim(), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("등록번호는 일치하지만 사이트 서버와 저장 서버가 달라 수정하지 않았습니다.");
+            if (marketMatch is not null &&
+                (string.IsNullOrWhiteSpace(records[0].Server) ||
+                 !MarketPriceAdvisor.MatchesAutoMatchListing(marketMatch, records[0].Game,
+                    records[0].TradeSide, records[0].Server, siteTitleSnapshot) ||
+                 !MarketPriceAdvisor.CanMatchPrice(current, desired, marketMatch.Level)))
+                throw new InvalidOperationException("사이트의 서버·보석 레벨 또는 현재 단가가 자동 맞춤 조건과 다릅니다.");
             if (!diagnosticOnly)
             {
                 job.VerifiedSitePrice = current.ToString();
@@ -1209,7 +1216,7 @@ internal sealed partial class AutomationForm
                 form = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
                     SitePriceEdit.BuildEditFormScript(job.ListingNumber, current.ToString(), desired.ToString(), false,
                         siteTitleSnapshot, nativeSingleApproval || diagnosticOnly,
-                        restoreCurrentTitle: !diagnosticOnly)));
+                        restoreCurrentTitle: !diagnosticOnly && marketMatch is null)));
                 if (form.Status is "ready" or "diagnostic") break;
             }
             if (diagnosticOnly)
@@ -1334,7 +1341,7 @@ internal sealed partial class AutomationForm
                 var result = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
                     SitePriceEdit.BuildEditFormScript(job.ListingNumber, current.ToString(), desired.ToString(), true,
                         siteTitleSnapshot, nativeSingleApproval, trustedOneClick: true, nativeKeyboardPrice: true,
-                        restoreCurrentTitle: true)));
+                        restoreCurrentTitle: marketMatch is null)));
                 submitScriptNote = result.Message;
                 if (result.Status != "input-ready")
                     throw new InvalidOperationException("사이트 가격 입력칸 검증 실패: " + result.Message);
@@ -1434,6 +1441,7 @@ internal sealed partial class AutomationForm
                             throw new OperationCanceledException("자동등록 중지로 사이트 제출 전 취소됐습니다.");
                         if (!CanRunNow(job, out var clickQuotaReason))
                             throw new InvalidOperationException(clickQuotaReason);
+                        beforeMarketSubmit?.Invoke();
                         var submittedAt = DateTime.UtcNow;
                         HourlyServerQuota.MarkAttempt(HourlyServerQuota.Current(_config.ServerHourlyCounters, job, submittedAt));
                         _config.LastServerAttemptUtc[HourlyServerQuota.Key(job)] = submittedAt;

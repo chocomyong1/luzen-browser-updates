@@ -51,6 +51,36 @@ if (!MarketPriceAdvisor.MatchesBuyListing(sample, "로스트아크", "구매", "
 
 Console.WriteLine("PASS exact competitor +100/+1000 advice, own-post version guard, stale check, and human approval");
 
+if (!MarketPriceAdvisor.IsAutoMatchListingNumber("2026112200123456") ||
+    MarketPriceAdvisor.IsAutoMatchListingNumber("202611220012345") ||
+    MarketPriceAdvisor.IsAutoMatchListingNumber("20261122001234567") ||
+    MarketPriceAdvisor.IsAutoMatchListingNumber("202611220012345x"))
+    throw new Exception("Automatic matching requires a 16-digit registration number.");
+
+if (!MarketPriceAdvisor.CanMatchPrice(24000, 24100, "9") ||
+    !MarketPriceAdvisor.CanMatchPrice(24000, 24500, "9") ||
+    MarketPriceAdvisor.CanMatchPrice(24000, 24000, "9") ||
+    MarketPriceAdvisor.CanMatchPrice(24000, 24090, "9") ||
+    MarketPriceAdvisor.CanMatchPrice(24000, 24510, "9") ||
+    MarketPriceAdvisor.CanMatchPrice(24000, 24101, "9") ||
+    MarketPriceAdvisor.CanMatchPrice(24000, 23900, "9") ||
+    !MarketPriceAdvisor.CanMatchPrice(73200, 75200, "10") ||
+    MarketPriceAdvisor.CanMatchPrice(73200, 75210, "10") ||
+    MarketPriceAdvisor.CanMatchPrice(73200, 73290, "10"))
+    throw new Exception("Automatic matching must accept exactly the allowed upward price range.");
+
+if (!MarketPriceAdvisor.MatchesAutoMatchListing(sample, "로스트아크", "구매", sample.Server,
+        $"{sample.Level}레벨 겁화 구매") ||
+    MarketPriceAdvisor.MatchesAutoMatchListing(sample, "로스트아크", "판매", sample.Server,
+        $"{sample.Level}레벨 겁화") ||
+    MarketPriceAdvisor.MatchesAutoMatchListing(sample, "로스트아크", "구매", "다른서버",
+        $"{sample.Level}레벨 겁화") ||
+    MarketPriceAdvisor.MatchesAutoMatchListing(sample, "로스트아크", "구매", sample.Server,
+        $"{sample.Level}레벨 겁화 8레벨 보석") ||
+    MarketPriceAdvisor.MatchesAutoMatchListing(sample, "로스트아크", "구매", sample.Server,
+        $"{sample.Level}레벨 아이템"))
+    throw new Exception("Automatic matching must require the same server and unambiguous gem level.");
+
 // Test fixture cloning without changing MarketBridgeRow's mutable wire schema.
 static class MarketRowTestExtensions
 {

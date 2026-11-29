@@ -12,8 +12,8 @@ using System.Threading.Tasks;
 
 namespace LuzenBrowserReplica;
 
-// Only aggregated, read-only market observations cross this boundary.
-// ItemMania credentials, Telegram tokens, listing IDs and submission actions
+// Only read-only market observations cross this boundary.
+// ItemMania credentials, Telegram tokens and submission actions
 // never enter the bridge. The HTTP listener binds to 127.0.0.1 only.
 internal sealed class MarketBridgeSnapshot
 {
@@ -33,6 +33,7 @@ internal sealed class MarketBridgeRow
     // Highest field, this proves the tracker excluded known owned listing IDs.
     // Zero for older scripts: do not infer a competitor price from them.
     public long CompetitorHighest { get; set; }
+    public string CompetitorListingNumber { get; set; } = "";
     public long Median { get; set; }
     public long? NormalMax { get; set; }
     public long? MyPrice { get; set; }
@@ -210,6 +211,10 @@ internal sealed class MarketBridgeServer : IDisposable
                 row.Highest is <= 0 or > 1_000_000_000 ||
                 row.CompetitorHighest is < 0 or > 1_000_000_000 ||
                 row.CompetitorHighest > row.Highest ||
+                row.CompetitorListingNumber is null ||
+                (row.CompetitorListingNumber.Length != 0 && (row.CompetitorHighest == 0 ||
+                    row.CompetitorListingNumber.Length != 16 ||
+                    row.CompetitorListingNumber.Any(c => c is < '0' or > '9'))) ||
                 row.Median is < 0 or > 1_000_000_000 ||
                 row.NormalMax is < 0 or > 1_000_000_000 ||
                 row.MyPrice is < 0 or > 1_000_000_000 ||
