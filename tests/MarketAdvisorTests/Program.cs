@@ -81,6 +81,12 @@ if (!MarketPriceAdvisor.MatchesAutoMatchListing(sample, "로스트아크", "구�
         $"{sample.Level}레벨 아이템"))
     throw new Exception("Automatic matching must require the same server and unambiguous gem level.");
 
+if (!MarketPriceAdvisor.CanUseTrackerCompetitor(sample, 1) ||
+    MarketPriceAdvisor.CanUseTrackerCompetitor(sample, 0) ||
+    MarketPriceAdvisor.CanUseTrackerCompetitor(sample.WithValues(basis: "미확인"), 1) ||
+    MarketPriceAdvisor.CanUseTrackerCompetitor(sample.WithValues(competitorHighest: 0), 1))
+    throw new Exception("Legacy tracker matching requires an explicit competitor price and verified own baseline.");
+
 // Test fixture cloning without changing MarketBridgeRow's mutable wire schema.
 static class MarketRowTestExtensions
 {
@@ -101,3 +107,4 @@ static class MarketRowTestExtensions
         };
     }
 }
+

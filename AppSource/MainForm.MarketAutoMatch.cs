@@ -12,8 +12,10 @@ internal sealed partial class MainForm
     private bool IsCurrentCompetitor(MarketBridgeSnapshot snapshot, MarketBridgeRow row)
     {
         long age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - snapshot.ObservedAt;
-        return age is >= -15000 and <= 120000 &&
-            MarketPriceAdvisor.IsAutoMatchListingNumber(row.CompetitorListingNumber) &&
+        if (age is < -15000 or > 120000 || row.CompetitorHighest <= 0) return false;
+        if (string.IsNullOrEmpty(row.CompetitorListingNumber))
+            return MarketPriceAdvisor.CanUseTrackerCompetitor(row, snapshot.OwnPosts);
+        return MarketPriceAdvisor.IsAutoMatchListingNumber(row.CompetitorListingNumber) &&
             !MarketSystems.SelectMany(system => IntegratedOwner(system).IntegratedEditJobs)
                 .Any(job => job.ListingNumber == row.CompetitorListingNumber);
     }
@@ -113,3 +115,4 @@ internal sealed partial class AutomationForm
             : $"자동 가격 맞춤 보류 또는 실패 · {job.ListingNumber} · {_lastSitePriceEditFailure}");
     }
 }
+

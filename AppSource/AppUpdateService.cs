@@ -29,7 +29,7 @@ internal sealed class AppUpdateManifest
 
 internal static class AppUpdateService
 {
-    public const string CurrentVersion = "22.3.46";
+    public const string CurrentVersion = "22.3.47";
     public const string DefaultFeedUrl =
         "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/latest.json";
     public static string InstallRoot => Path.Combine(
@@ -191,3 +191,4 @@ internal static class AppUpdateService
             throw new InvalidOperationException("업데이트 설치 프로그램을 시작할 수 없습니다.");
     }
 }
+

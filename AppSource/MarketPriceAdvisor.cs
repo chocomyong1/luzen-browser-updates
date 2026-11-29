@@ -68,6 +68,15 @@ internal static class MarketPriceAdvisor
     internal static bool IsAutoMatchListingNumber(string? number) =>
         number is { Length: 16 } && Regex.IsMatch(number, @"\A[0-9]{16}\z");
 
+    // Earlier trackers filter registered own IDs before aggregating, but send
+    // no competitor ID. Require their explicit competitor and owned baseline fields.
+    internal static bool CanUseTrackerCompetitor(MarketBridgeRow row, int ownPosts) =>
+        ownPosts > 0 && row.MyPrice is >= 1000 &&
+        !string.IsNullOrWhiteSpace(row.Basis) &&
+        !row.Basis.Contains("미확인", StringComparison.Ordinal) &&
+        row.CompetitorHighest > 0 && row.CompetitorHighest <= row.Highest &&
+        row.Distinct > 0 && row.Distinct <= row.Total && row.HighCount <= row.Total;
+
     internal static bool CanMatchPrice(long current, long competitor, string level) =>
         current is >= 1000 and <= 1_000_000_000 &&
         competitor is >= 1000 and <= 1_000_000_000 &&
@@ -76,3 +85,4 @@ internal static class MarketPriceAdvisor
 
     private static MarketAdvice Wait(string reason) => new(MarketAdviceKind.Wait, null, reason, "—");
 }
+

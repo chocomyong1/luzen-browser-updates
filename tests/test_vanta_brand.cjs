@@ -29,9 +29,9 @@ assert.match(windowsBoot, /EntryName = "LuzenBrowserAutoRegister"/);
 assert.match(project, /<AssemblyName>LuzenBrowserReplica<\/AssemblyName>/);
 assert.match(updates, /"LuzenBrowserPortable", "ManagedInstall"/);
 assert.match(updates, /"https:\/\/raw\.githubusercontent\.com\/chocomyong1\/luzen-browser-updates\/main\/latest\.json"/);
-assert.match(updates, /CurrentVersion = "22\.3\.46"/);
-assert.match(workflow, /\$version = '22\.3\.46'/);
+assert.match(updates, /CurrentVersion = "22\.3\.47"/);
+assert.match(workflow, /\$version = '22\.3\.47'/);
 assert.match(workflow, /Copy-Item -Path 'existing-release\/Published\/Assets\/\*'/);
-assert.match(workflow, /vanta-windows-v22\.3\.46/);
+assert.match(workflow, /vanta-windows-v22\.3\.47/);
 console.log('PASS VANTA identity assets and legacy data/update compatibility');
 
