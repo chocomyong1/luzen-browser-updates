@@ -37,6 +37,16 @@ internal sealed partial class MainForm
 
     private void StartMarketBridge()
     {
+        foreach (string system in MarketSystems)
+        {
+            var owner = IntegratedOwner(system);
+            owner.MarketPriceSlotAvailable = () =>
+            {
+                if (_autoMatchMarketPrices && _marketSnapshot is { } current)
+                    _ = MatchMarketPricesAsync(current, owner);
+            };
+        }
+
         try
         {
             string localToken = MarketBridgeServer.LoadOrCreateToken(

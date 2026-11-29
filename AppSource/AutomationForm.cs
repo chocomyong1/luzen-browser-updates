@@ -2735,6 +2735,9 @@ internal sealed partial class AutomationForm : Form
             }
             return;
         }
+        MarketPriceSlotAvailable?.Invoke();
+        if (_busy) return;
+
         // Normal posts take priority. A pending read-only check must never
         // delay a different server that is already eligible to register.
         var jobs = _jobs.Where(x => WantsWork(x) && x.NextDueUtc <= DateTime.UtcNow)

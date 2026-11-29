@@ -30,7 +30,7 @@ internal sealed partial class MainForm
                 .Any(job => job.ListingNumber == row.CompetitorListingNumber);
     }
 
-    private async Task MatchMarketPricesAsync(MarketBridgeSnapshot snapshot)
+    private async Task MatchMarketPricesAsync(MarketBridgeSnapshot snapshot, AutomationForm? availableOwner = null)
     {
         if (!_autoMatchMarketPrices || _marketMatchRunning) return;
         _marketMatchRunning = true;
@@ -71,7 +71,8 @@ internal sealed partial class MainForm
                 }
 
                 var candidate = candidates
-                    .Where(x => round.Remaining.Contains((x.System, x.Job.Id)) &&
+                    .Where(x => (availableOwner is null || x.Owner == availableOwner) &&
+                        round.Remaining.Contains((x.System, x.Job.Id)) &&
                         _marketLastListingAttemptUtc.GetValueOrDefault(x.Job.ListingNumber) <= now.AddMinutes(-2) &&
                         x.Owner.CanAutoMatchMarketPrice(x.Job, row))
                     .OrderBy(x => x.Job.VerifiedSitePriceUtc).FirstOrDefault();
@@ -133,6 +134,8 @@ internal sealed partial class MainForm
 
 internal sealed partial class AutomationForm
 {
+    internal Action? MarketPriceSlotAvailable { get; set; }
+
     internal bool CanAutoMatchMarketPrice(ListingJob job, MarketBridgeRow row) =>
         !_busy && !_myListingsImportRunning && !_sitePriceBatchRunning && !_siteRequestTraceActive &&
         !_loginRecoveryRecheckRunning && _loginRecoveryPauseUntilUtc <= DateTime.UtcNow &&
