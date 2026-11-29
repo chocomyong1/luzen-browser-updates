@@ -8,6 +8,7 @@ internal sealed partial class MainForm
     private CheckBox? _marketAutoMatchToggle;
     private bool _autoMatchMarketPrices;
     private bool _marketMatchRunning;
+    private readonly Dictionary<string, DateTime> _marketLastListingAttemptUtc = new(StringComparer.Ordinal);
 
     private bool IsCurrentCompetitor(MarketBridgeSnapshot snapshot, MarketBridgeRow row)
     {
@@ -30,11 +31,13 @@ internal sealed partial class MainForm
             {
                 if (!_autoMatchMarketPrices || _marketSnapshot != snapshot) break;
                 if (!IsCurrentCompetitor(snapshot, row)) continue;
+                DateTime retryBeforeUtc = DateTime.UtcNow.AddMinutes(-2);
                 var candidates = MarketSystems.SelectMany(system =>
                 {
                     var owner = IntegratedOwner(system);
                     return owner.IntegratedEditJobs
-                        .Where(job => owner.CanAutoMatchMarketPrice(job, row))
+                        .Where(job => _marketLastListingAttemptUtc.GetValueOrDefault(job.ListingNumber) <= retryBeforeUtc &&
+                            owner.CanAutoMatchMarketPrice(job, row))
                         .Select(job => (Owner: owner, Job: job));
                 }).ToList();
 
@@ -43,6 +46,7 @@ internal sealed partial class MainForm
                 string key = row.Server.Trim() + "|" + row.Level;
                 if (!CheckMarketMatchLimit(key, reserve: false)) continue;
                 var candidate = candidates.OrderBy(x => x.Job.VerifiedSitePriceUtc).First();
+                _marketLastListingAttemptUtc[candidate.Job.ListingNumber] = DateTime.UtcNow;
                 await candidate.Owner.MatchMarketPriceAsync(candidate.Job, row, () =>
                 {
                     var latest = _marketSnapshot;
@@ -94,6 +98,8 @@ internal sealed partial class AutomationForm
 {
     internal bool CanAutoMatchMarketPrice(ListingJob job, MarketBridgeRow row) =>
         !_busy && !_myListingsImportRunning && !_sitePriceBatchRunning && !_siteRequestTraceActive &&
+        !_loginRecoveryRecheckRunning && _loginRecoveryPauseUntilUtc <= DateTime.UtcNow &&
+        (_system is not ("B" or "C") || DualSystemNetwork.IsRouteVerified(_system)) &&
         MarketPriceAdvisor.IsAutoMatchListingNumber(job.ListingNumber) &&
         IsRegisteredOwnedBuyPriceTarget(job) && !job.RequiresReview && CanRunNow(job, out _) &&
         string.IsNullOrEmpty(job.PendingSitePriceTarget) &&
