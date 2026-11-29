@@ -42,7 +42,7 @@ assert.match(tick, /job\.RequiresReview = true;[\s\S]*?job\.Enabled = false/);
 assert.match(tick, /await ExecuteJobAsync\(job, false\)/);
 
 const submit = price.slice(price.indexOf('private async Task<bool> ApplySitePriceAsync('));
-assert.match(submit, /if \(_schedulerRunning && !fromScheduler\) PauseScheduler\(\)/);
+assert.match(submit, /if \(_schedulerRunning && !fromScheduler && marketMatch is null\) PauseScheduler\(\)/);
 assert.match(submit, /if \(fromScheduler && !_schedulerRunning\)/);
 assert.match(submit, /using var submissionObserver = new SitePriceSubmitObserver/);
 assert.match(submit, /HourlyServerQuota\.MarkAttempt/);
@@ -58,3 +58,4 @@ assert.match(editor, /MessageBoxButtons\.YesNo/);
 assert.match(importCode, /string\.IsNullOrWhiteSpace\(Target\.PendingSitePriceTarget\)/);
 assert.match(importCode, /sameOwnedListing && string\.IsNullOrWhiteSpace\(target\.PendingSitePriceTarget\)/);
 console.log('PASS safe deferred site price changes on ordinary repost slots');
+
