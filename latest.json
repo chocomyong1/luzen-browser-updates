@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.53",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.53/LuzenBrowser_22.3.53_BinaryUpdate.zip",
-  "sha256": "cd469a9193f153fe68f00c3c27db8c986bd74877f3f06071d1725ae0f7bc7337",
+  "version": "22.3.54",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.54/LuzenBrowser_22.3.54_BinaryUpdate.zip",
+  "sha256": "a20bb2cfe7e7ef3837c00fa7ca2e0f0e450fe48693151d115d9c6412f1a9e305",
   "format": "binary",
-  "releaseNotes": "v22.3.53 기존 Gem Tracker의 시세 데이터를 받아 모든 서버의 같은 레벨 구매글 가격을 자동으로 맞출 수 있습니다. 8레벨은 정확히 100원, 9레벨은 100~500원, 10레벨은 100~2,000원 차이에서만 동작합니다. 10겁작, 10작10겁, + 10 + 레벨 같은 보석 제목 표기를 인식하며 여러 레벨이 섞인 글은 건너뜁니다. 기본값은 OFF입니다."
+  "releaseNotes": "v22.3.54 기존 Gem Tracker의 시세 데이터를 받아 모든 서버의 같은 레벨 구매글 가격을 자동으로 맞출 수 있습니다. 8레벨은 정확히 100원, 9레벨은 100~500원, 10레벨은 100~2,000원 차이에서만 동작합니다. 등록번호가 일치하는 구매글의 수정 화면 제목이 달라도 사이트 관리목록의 현재 제목을 유지하며 가격만 변경합니다. 기본값은 OFF입니다."
 }
