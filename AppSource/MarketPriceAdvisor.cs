@@ -71,7 +71,8 @@ internal static class MarketPriceAdvisor
     // Earlier trackers filter registered own IDs before aggregating, but send
     // no competitor ID. Require their explicit competitor and owned baseline fields.
     internal static bool CanUseTrackerCompetitor(MarketBridgeRow row, int ownPosts) =>
-        ownPosts > 0 && row.MyPrice is >= 1000 &&
+        (ownPosts > 0 || string.Equals(row.Basis, "자동", StringComparison.Ordinal)) &&
+        row.MyPrice is >= 1000 &&
         !string.IsNullOrWhiteSpace(row.Basis) &&
         !row.Basis.Contains("미확인", StringComparison.Ordinal) &&
         row.CompetitorHighest > 0 && row.CompetitorHighest <= row.Highest &&
