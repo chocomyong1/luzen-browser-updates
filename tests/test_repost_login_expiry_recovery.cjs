@@ -20,7 +20,7 @@ assert.match(dialog, /e\.Accept\(\); \/\/ Dismiss only the informational alert/)
 assert(dialog.indexOf('if (officialLoginRejected)') < dialog.indexOf('if (officialCooldownAlert)'),
   'login rejection must be classified before generic cooldown / success handling');
 
-const failure = runner.split('catch (Exception ex)\n        {\n            if (submitted && _repostLoginRejected)')[1]
+const failure = runner.split('catch (Exception ex)\n        {\n            if (submitted && (_repostLoginRejected || ex is OwnedListLoginPendingException))')[1]
   ?.split('finally\n        {')[0] || '';
 assert(failure, 'post-submit login rejection must have a dedicated handler');
 assert.match(failure, /_loginRecoveryPauseUntilUtc = DateTime\.UtcNow\.AddSeconds\(30\)/);

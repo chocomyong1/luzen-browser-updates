@@ -103,6 +103,7 @@ internal sealed partial class MainForm : Form
         AddSitePriceBatchProgressBanner(_moduleB, "B");
         AddSitePriceBatchProgressBanner(_moduleC, "C");
         Controls.Add(_importProgressBanner);
+        Controls.Add(BuildRegistrationStatusBar());
         Controls.Add(top);
         StartMarketBridge();
 
@@ -228,6 +229,53 @@ internal sealed partial class MainForm : Form
         RefreshSystemLabel();
         if (_splitActive) RefreshSplitHeaders();
         _status.Text = $"  시스템 {system} 작업 화면 · 다른 시스템의 자동등록은 계속 실행됩니다.";
+    }
+
+    private Control BuildRegistrationStatusBar()
+    {
+        var strip = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, Height = 36, ColumnCount = 4, RowCount = 1,
+            BackColor = UiTheme.Canvas, Padding = new Padding(15, 3, 15, 3)
+        };
+        strip.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        strip.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92F));
+        strip.Controls.Add(new Label
+        {
+            Text = "자동등록", Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft, ForeColor = UiTheme.Text
+        }, 0, 0);
+
+        var systems = new[] { (Name: "A", Form: _moduleA), (Name: "B", Form: _moduleB), (Name: "C", Form: _moduleC) };
+        var labels = new Label[systems.Length];
+        for (int i = 0; i < systems.Length; i++)
+        {
+            strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / systems.Length));
+            labels[i] = new Label
+            {
+                Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
+                BackColor = UiTheme.SurfaceAlt, Padding = new Padding(8, 0, 0, 0),
+                Margin = new Padding(0, 0, 6, 0)
+            };
+            strip.Controls.Add(labels[i], i + 1, 0);
+        }
+
+        void RefreshIndicators()
+        {
+            for (int i = 0; i < systems.Length; i++)
+            {
+                var (text, color) = systems[i].Form.RegistrationIndicator;
+                labels[i].Text = $"{systems[i].Name}  ·  {text}";
+                labels[i].ForeColor = color;
+            }
+        }
+
+        var timer = new System.Windows.Forms.Timer { Interval = 1000 };
+        timer.Tick += (_, _) => RefreshIndicators();
+        strip.Disposed += (_, _) => timer.Dispose();
+        RefreshIndicators();
+        timer.Start();
+        return strip;
     }
 
     private Control BuildToolbar()

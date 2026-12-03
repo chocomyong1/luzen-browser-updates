@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Globalization;
 
 namespace LuzenBrowserReplica;
 
@@ -24,6 +25,35 @@ internal sealed class OwnedListRepostResult
 
 internal static class OwnedListRepost
 {
+    public static bool ConfirmsAttempt(OwnedListRepostResult row, string beforeStamp, DateTime attemptUtc, DateTime observedUtc)
+    {
+        if (row.Status != "found" || string.IsNullOrWhiteSpace(beforeStamp) || row.Stamp == beforeStamp)
+            return false;
+
+        // ItemMania shows Korean local time at minute resolution, with no year.
+        var attempt = DateTime.SpecifyKind(attemptUtc, DateTimeKind.Utc).AddHours(9);
+        var observed = DateTime.SpecifyKind(observedUtc, DateTimeKind.Utc).AddHours(9);
+        var attemptMinute = attempt.AddTicks(-(attempt.Ticks % TimeSpan.TicksPerMinute));
+        var observedMinute = observed.AddTicks(-(observed.Ticks % TimeSpan.TicksPerMinute));
+        if (!TryReadStamp(beforeStamp, attemptMinute, out var before) ||
+            !TryReadStamp(row.Stamp, observedMinute, out var after))
+            return false;
+        return after >= attemptMinute && after > before;
+    }
+
+    private static bool TryReadStamp(string stamp, DateTime latest, out DateTime value)
+    {
+        // The most recent matching calendar date handles December/January rollover.
+        foreach (int year in new[] { latest.Year, latest.Year - 1 })
+        {
+            if (DateTime.TryParseExact($"{year:D4}-{stamp}", "yyyy-MM-dd HH:mm",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out value) && value <= latest)
+                return true;
+        }
+        value = default;
+        return false;
+    }
+
     public static OwnedListRepostResult Decode(string? json)
     {
         try { return JsonSerializer.Deserialize<OwnedListRepostResult>(json ?? "", new JsonSerializerOptions

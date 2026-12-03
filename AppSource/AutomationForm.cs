@@ -3164,6 +3164,7 @@ internal sealed partial class AutomationForm : Form
                     string.Equals(identity.Number, preSubmitListingNumber, StringComparison.Ordinal))
                     throw new InvalidOperationException("신규 등록 후 등록번호가 제출 전과 같습니다. 새 물품으로 확인할 수 없어 중복 제출 없이 보류합니다.");
                 if (flow.Operation != "재등록") job.ListingNumber = identity.Number;
+                ClearSubmissionReviewAlert(job);
                 job.InitialCompleted = true; job.RequiresReview = false;
                 job.PendingRepostBeforeStamp = "";
                 job.PendingRepostAttemptUtc = null;
@@ -3306,7 +3307,7 @@ internal sealed partial class AutomationForm : Form
         }
         catch (Exception ex)
         {
-            if (submitted && _repostLoginRejected)
+            if (submitted && (_repostLoginRejected || ex is OwnedListLoginPendingException))
             {
                 // The site explicitly asked to log in AFTER the row-scoped
                 // repost click. Keep this one item held: the server's final
@@ -3314,7 +3315,8 @@ internal sealed partial class AutomationForm : Form
                 // authenticated OWN-list read succeeds.
                 _loginRecoveryPauseUntilUtc = DateTime.UtcNow.AddSeconds(30);
                 BeginConnectionRecovery("login");
-                _autoLogin?.ResetAfterOfficialLoginRejection();
+                if (_repostLoginRejected) _autoLogin?.ResetAfterOfficialLoginRejection();
+                else _autoLogin?.ObserveOwnedListLoginRedirect();
                 AppendLog($"{_system} 로그인 세션 거절 감지: 다른 물품 제출도 중단하고 30초 후 관리목록을 재검증합니다. " +
                     "해당 글은 등록시각 확인 전까지 다시 제출하지 않습니다.");
             }
@@ -3336,7 +3338,7 @@ internal sealed partial class AutomationForm : Form
                 $"{job.Server} · {job.ListingNumber} · {ex.Message}");
             if (!dryRun && !missingOwnedListing) NotifyAutomationIssue(
                 submitted ? "제출 결과 확인 필요" : "등록 작업 오류", ex.Message, job);
-            if (_schedulerRunning && submitted && !_repostLoginRejected)
+            if (_schedulerRunning && submitted && !_repostLoginRejected && ex is not OwnedListLoginPendingException)
                 AppendLog("결과 확인이 필요한 물품 1건만 보류했습니다. 다른 정상 물품은 계속 등록하며 " +
                     "해당 물품은 사이트의 정확한 등록번호·재등록 시각을 백그라운드에서 검사합니다.");
         }
@@ -3688,9 +3690,11 @@ internal sealed partial class AutomationForm : Form
         // success alert may be dispatched by another official ItemMania page
         // after the repost handler navigates. That alert is safe to DISMISS,
         // but an unrelated second CONFIRM must never be approved automatically.
+        bool officialRegistrationSuccess = officialDialog && e.Kind == CoreWebView2ScriptDialogKind.Alert &&
+            compactMessage.TrimEnd('.') == "상품이정상적으로등록되었습니다";
         bool officialRepostAlert = officialDialog && e.Kind == CoreWebView2ScriptDialogKind.Alert &&
             (message.Contains("재등록") || message.Contains("다시 등록"));
-        if (!officialDialog || (!ownListContext && !officialRepostAlert && !officialCooldownAlert && !officialLoginRejected))
+        if (!officialDialog || (!ownListContext && !officialRepostAlert && !officialRegistrationSuccess && !officialCooldownAlert && !officialLoginRejected))
         {
             _repostDialogBlocked = "재등록 대상 목록 외부에서 확인창이 발생했습니다";
             AppendLog("재등록 확인창 출처 차단: 종류=" + e.Kind +
@@ -3720,7 +3724,7 @@ internal sealed partial class AutomationForm : Form
             // Only a positive, repost-specific server message is a success signal.
             var negative = new[] { "실패", "오류", "불가", "제한", "초과", "취소", "않", "못", "이미" };
             _repostSuccessAlertSeen = !isUnsafe &&
-                (message.Contains("재등록") || message.Contains("다시 등록")) &&
+                (officialRegistrationSuccess || message.Contains("재등록") || message.Contains("다시 등록")) &&
                 new[] { "완료", "성공", "되었습니다", "처리되었습니다" }.Any(message.Contains) &&
                 !negative.Any(message.Contains);
             if (_repostSuccessAlertSeen)
@@ -4125,24 +4129,22 @@ internal sealed partial class AutomationForm : Form
         // success toast. Re-query the official list repeatedly, rather than
         // treating a single 4-second snapshot as the final result.
         var until = DateTime.UtcNow.AddSeconds(flow.Operation == "재등록" ? 30 : 20);
-        var nextListRecheck = DateTime.UtcNow.AddSeconds(3);
-        int listRecheckCount = 0;
+        var listRecheck = DateTime.UtcNow.AddSeconds(10);
         do
         {
             token.ThrowIfCancellationRequested();
             if (!string.IsNullOrWhiteSpace(_repostDialogBlocked))
                 throw new InvalidOperationException(_repostDialogBlocked);
-            if (!IsAllowedCurrentPage()) return false;
             if (flow.Operation == "재등록" && _repostSuccessAlertSeen)
             {
                 AppendLog("사이트에서 재등록 성공 안내를 확인했습니다.");
                 return true;
             }
             string currentUrl = _web.Source?.AbsoluteUri ?? "";
-            bool changedToSuccessUrl = !string.IsNullOrWhiteSpace(flow.SuccessUrlContains) &&
+            bool changedToSuccessUrl = IsAllowedCurrentPage() && !string.IsNullOrWhiteSpace(flow.SuccessUrlContains) &&
                 !string.Equals(beforeUrl, currentUrl, StringComparison.OrdinalIgnoreCase) &&
                 currentUrl.Contains(flow.SuccessUrlContains, StringComparison.OrdinalIgnoreCase);
-            bool newSuccessMarker = !selectorBefore && await SuccessSelectorVisibleAsync(flow.SuccessSelector);
+            bool newSuccessMarker = IsAllowedCurrentPage() && !selectorBefore && await SuccessSelectorVisibleAsync(flow.SuccessSelector);
             if (changedToSuccessUrl || newSuccessMarker) return true;
             // Some result pages have no toast. A NEW and unique listing number,
             // explicitly tied to this job title, is stronger evidence.
@@ -4153,41 +4155,26 @@ internal sealed partial class AutomationForm : Form
                     !string.Equals(evidence.Number, beforeListingNumber, StringComparison.Ordinal))
                     return true;
             }
-            // The authenticated My Room page may repost by AJAX without URL
-            // change or toast. Multiple fresh reads of the exact owned row
-            // detect delayed server updates; a button click alone proves none.
-            if (flow.Operation == "재등록" && DateTime.UtcNow >= nextListRecheck &&
-                !string.IsNullOrWhiteSpace(beforeRepostStamp) &&
-                MyListingsImport.IsOwnedListUrl(beforeOwnListUrl))
+            // Let the original page finish its request before navigating away.
+            if (flow.Operation == "재등록" && DateTime.UtcNow >= listRecheck)
             {
-                listRecheckCount++;
-                nextListRecheck = DateTime.UtcNow.AddSeconds(4);
+                if (!job.PendingRepostAttemptUtc.HasValue ||
+                    string.IsNullOrWhiteSpace(beforeRepostStamp) ||
+                    !MyListingsImport.IsOwnedListUrl(beforeOwnListUrl))
+                    return false;
+
+                _armedOwnListRepost = "";
+                using var readWindow = CancellationTokenSource.CreateLinkedTokenSource(token);
+                readWindow.CancelAfter(TimeSpan.FromSeconds(20));
                 try
                 {
-                    await NavigateAsync(beforeOwnListUrl, token);
-                    var row = await InspectOwnedListRepostAsync(job, null, token);
-                    if (row.Status == "not-found")
-                    {
-                        // After successful repost the item may move to page 1.
-                        string firstPage = MyListingsImport.IsSellListUrl(beforeOwnListUrl) ?
-                            MyListingsImport.SellListingsUrl : MyListingsImport.BuyListingsUrl;
-                        if (!string.Equals(firstPage, beforeOwnListUrl, StringComparison.OrdinalIgnoreCase))
-                        {
-                            await NavigateAsync(firstPage, token);
-                            row = await InspectOwnedListRepostAsync(job, null, token);
-                        }
-                    }
-                    if (row.Status == "found" && !string.IsNullOrWhiteSpace(row.Stamp) &&
-                        !string.Equals(row.Stamp, beforeRepostStamp, StringComparison.Ordinal))
-                    {
-                        AppendLog("아이템매니아에서 해당 물품 재등록 시각 변경 확인: " + beforeRepostStamp + " → " + row.Stamp);
-                        return true;
-                    }
-                    if (listRecheckCount == 1 || listRecheckCount % 3 == 0)
-                        AppendLog("재등록 결과 재확인 " + listRecheckCount + "회: 대상 글의 등록시각 변경 대기 중");
+                    return await ReadRepostConfirmationAsync(job, beforeOwnListUrl, readWindow.Token);
                 }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { AppendLog("등록시각 재확인 실패: " + ex.GetType().Name); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    AppendLog("관리목록 결과 확인 시간 초과: " + job.ListingNumber + " · 백그라운드에서 다시 확인합니다.");
+                    return false;
+                }
             }
             await Task.Delay(500, token);
         } while (DateTime.UtcNow < until);

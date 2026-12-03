@@ -132,6 +132,12 @@ internal sealed partial class AutomationForm
 
     // Only actionable failures should be sent. Normal manual pause/stop and
     // hourly quotas never use this path; a repeated site outage is throttled.
+    private static string SubmissionReviewAlertKey(ListingJob job) =>
+        ListingIdentity.HasNumber(job.ListingNumber) ? job.ListingNumber : job.Id;
+
+    private void ClearSubmissionReviewAlert(ListingJob job) =>
+        _config.SubmissionReviewAlerts.Remove(SubmissionReviewAlertKey(job));
+
     private void NotifyAutomationIssue(string category, string details, ListingJob? job = null)
     {
         if (IsDisposed) return;
@@ -145,9 +151,24 @@ internal sealed partial class AutomationForm
         // Login, VPN and management-page failures are one connectivity incident,
         // not three independent alerts if the site changes its error wording.
         string key = IsTransientConnectionIssue(category) ? "연결 장애" : category;
-        if (_lastTelegramIssueUtc.TryGetValue(key, out var last) && now - last < TimeSpan.FromMinutes(15))
-            return;
-        _lastTelegramIssueUtc[key] = now;
+        if (category == "제출 결과 확인 필요" && job is not null)
+        {
+            string listingKey = SubmissionReviewAlertKey(job);
+            if (!_config.SubmissionReviewAlerts.Add(listingKey)) return;
+            try { _config.Save(); }
+            catch
+            {
+                _config.SubmissionReviewAlerts.Remove(listingKey);
+                AppendLog("제출 결과 알림 상태를 저장하지 못했습니다.");
+                return;
+            }
+        }
+        else
+        {
+            if (_lastTelegramIssueUtc.TryGetValue(key, out var last) && now - last < TimeSpan.FromMinutes(15))
+                return;
+            _lastTelegramIssueUtc[key] = now;
+        }
         string listing = job is null ? "" :
             $"\n서버: {SafeTelegramIssueText(job.Server, 36)}" +
             (ListingIdentity.HasNumber(job.ListingNumber) ? $"\n등록번호: {job.ListingNumber}" : "");

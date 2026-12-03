@@ -47,23 +47,42 @@ internal sealed partial class AutomationForm
         }
     }
 
+    private string? AutomationRecoveryStatus => _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
+        ? "로그인 복구 대기" :
+        _system == "B" && _schedulerRunning && _bConnectionRecheckRunning
+        ? "VPN 연결 재확인 중" :
+        _system == "B" && _schedulerRunning && _bConnectionRecoveryUtc > DateTime.UtcNow
+        ? "VPN·관리목록 복구 대기" :
+        _system != "B" && _schedulerRunning && _ownedListRecoveryRecheckRunning
+        ? "관리목록 복구 확인 중" :
+        _system != "B" && _schedulerRunning && _ownedListRecoveryUtc > DateTime.UtcNow
+        ? "관리목록 복구 대기" :
+        null;
+
+    public (string Text, System.Drawing.Color Color) RegistrationIndicator
+    {
+        get
+        {
+            string? recovery = AutomationRecoveryStatus;
+            if (recovery is not null) return (recovery, UiTheme.Warning);
+            if (_currentlyExecutingJob is { } job)
+            {
+                string phase = _submissionVerificationPending ? "제출 결과 확인 중" :
+                    _schedulerRunning ? "등록 작업 중" : "작업 중";
+                return ($"{phase} · {job.Server}", UiTheme.Success);
+            }
+            if (_pendingReviewRun is not null) return ("보류 매물 조회 중", UiTheme.Warning);
+            return _schedulerRunning ? ("실행 중 · 다음 작업 대기", UiTheme.Success) : ("중지", UiTheme.Muted);
+        }
+    }
+
     public string SplitStatusSummary
     {
         get
         {
             int enabled = _jobs.Count(job => job.Enabled);
             int pending = _jobs.Count(job => job.RequiresReview);
-            string state = _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
-                ? "로그인 복구 대기" :
-                _system == "B" && _schedulerRunning && _bConnectionRecheckRunning
-                ? "VPN 연결 재확인 중" :
-                _system == "B" && _schedulerRunning && _bConnectionRecoveryUtc > DateTime.UtcNow
-                ? "VPN·관리목록 복구 대기" :
-                _system != "B" && _schedulerRunning && _ownedListRecoveryRecheckRunning
-                ? "관리목록 복구 확인 중" :
-                _system != "B" && _schedulerRunning && _ownedListRecoveryUtc > DateTime.UtcNow
-                ? "관리목록 복구 대기" :
-                _schedulerRunning ? "실행 중" : _busy ? "작업 중" : "중지/대기";
+            string state = AutomationRecoveryStatus ?? (_schedulerRunning ? "실행 중" : _busy ? "작업 중" : "중지/대기");
             return $"{state}   ·   전체 {_jobs.Count}   ·   자동 {enabled}   ·   확인 필요 {pending}";
         }
     }

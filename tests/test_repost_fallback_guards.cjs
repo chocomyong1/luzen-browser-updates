@@ -61,7 +61,7 @@ assert.match(uncertainSubmissionRecovery, /submitted \? DateTime\.MaxValue/);
 // context; a later positive alert from another OFFICIAL site path can close.
 assert.match(automation, /MyListingsImport\.IsOwnedListUrl\(currentPage\)/);
 assert.match(automation, /officialDialog && e\.Kind == CoreWebView2ScriptDialogKind\.Alert/);
-assert.match(automation, /!officialDialog \|\| \(!ownListContext && !officialRepostAlert && !officialCooldownAlert && !officialLoginRejected\)/);
+assert.match(automation, /!officialDialog \|\| \(!ownListContext && !officialRepostAlert && !officialRegistrationSuccess && !officialCooldownAlert && !officialLoginRejected\)/);
 assert.match(automation, /job\.PendingRepostBeforeStamp = flow\.Operation == "재등록" \? preRepostStamp/);
 // Reposting a verified existing ID does not create a new ID. After the exact
 // owned row was clicked and the site independently confirmed success, keep
@@ -92,17 +92,19 @@ const pendingReconcile = myListingsUi.split('private async Task<int> ReconcilePe
   ?.split('private sealed class MyListingsScan')[0] || '';
 assert.match(pendingReconcile, /ReferenceEquals\(j, onlyJob\)/);
 assert.doesNotMatch(pendingReconcile, /AddHours\(-2\)/);
-assert.match(pendingReconcile, /requireRepostButton: false/);
-assert.doesNotMatch(pendingReconcile, /InspectOwnedListRepostAsync\(job, true, token\)/);
-assert.match(myListingsUi, /row\.Status != "found" \|\| string\.IsNullOrWhiteSpace\(row\.Stamp\)/);
-assert.match(myListingsUi, /string\.Equals\(row\.Stamp, job\.PendingRepostBeforeStamp, StringComparison\.Ordinal\)/);
+const readback = myListingsUi.split('private async Task<bool> ReadRepostConfirmationAsync(')[1]
+  ?.split('private async Task<int> ReconcilePendingRepostsAsync(')[0] || '';
+assert.match(readback, /NavigateOwnedListAsync\(firstPage, token\)/);
+assert.match(readback, /LocateOwnedListRepostAsync\(job, token, requireRepostButton: false\)/);
+assert.match(readback, /OwnedListRepost\.ConfirmsAttempt\(row, job\.PendingRepostBeforeStamp, attempt/);
+assert.match(pendingReconcile, /if \(!await ReadRepostConfirmationAsync\(job, url, token\)\) continue/);
+assert.doesNotMatch(readback + pendingReconcile, /InspectOwnedListRepostAsync\(job, true, token\)/);
 assert.match(myListingsUi, /job\.RequiresReview = false;[\s\S]*?job\.LastStatus = "재등록 시각 변경 확인/);
 assert.match(models, /CharacterDisplay => string\.IsNullOrWhiteSpace\(Character\)/);
 assert.match(myListingsUi, /_config\.DetailEnrichmentCursor = \(start \+ batchSize\) % needing\.Count/);
-assert.match(automation, /NavigateAsync\(beforeOwnListUrl, token\)/);
-assert.match(automation, /row\.Status == "found" && !string\.IsNullOrWhiteSpace\(row\.Stamp\)/);
+assert.match(automation, /listRecheck = DateTime\.UtcNow\.AddSeconds\(10\)/);
+assert.match(automation, /ReadRepostConfirmationAsync\(job, beforeOwnListUrl, readWindow\.Token\)/);
 assert.match(automation, /if \(!_submissionVerificationPending\) _currentRun\?\.Cancel\(\)/);
-assert.match(automation, /nextListRecheck = DateTime\.UtcNow\.AddSeconds\(4\)/);
 assert.match(automation, /result\.Method/);
 assert.match(automation, /Math\.Clamp\(_config\.MaxSubmissionsPerHour, 1, 1000\)/);
 // Known own listing IDs must enter the authenticated management list DIRECTLY;

@@ -191,6 +191,7 @@ internal sealed class AutomationConfiguration
     public List<DateTime> SubmissionAttemptsUtc { get; set; } = new();
     public Dictionary<string, DateTime> LastServerAttemptUtc { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, HourlyServerCounter> ServerHourlyCounters { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> SubmissionReviewAlerts { get; set; } = new();
     public List<ListingJob> Jobs { get; set; } = new();
     public List<AutomationWorkflow> Workflows { get; set; } = new();
 

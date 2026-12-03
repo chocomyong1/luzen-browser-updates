@@ -272,6 +272,20 @@ internal sealed partial class AutomationForm
     // final alert. Never repost it again to find out. Revisit the exact owned
     // row and clear the hold only if its server-rendered timestamp changed
     // since the checkpoint saved BEFORE pressing the repost button.
+    private async Task<bool> ReadRepostConfirmationAsync(ListingJob job, string url, CancellationToken token)
+    {
+        string firstPage = MyListingsImport.IsSellListUrl(url)
+            ? MyListingsImport.SellListingsUrl : MyListingsImport.BuyListingsUrl;
+        await NavigateOwnedListAsync(firstPage, token);
+        var row = await LocateOwnedListRepostAsync(job, token, requireRepostButton: false);
+        bool confirmed = job.PendingRepostAttemptUtc is DateTime attempt &&
+            OwnedListRepost.ConfirmsAttempt(row, job.PendingRepostBeforeStamp, attempt, DateTime.UtcNow);
+        string stamp = string.IsNullOrWhiteSpace(row.Stamp) ? "확인 불가" : row.Stamp;
+        AppendLog($"관리목록 제출 확인: {job.ListingNumber} · 제출 전 {job.PendingRepostBeforeStamp} / 현재 {stamp} · " +
+            (confirmed ? "등록시각 갱신 확인" : "결과 보류"));
+        return confirmed;
+    }
+
     private async Task<int> ReconcilePendingRepostsAsync(CancellationToken token, ListingJob? onlyJob = null)
     {
         int reconciled = 0;
@@ -287,11 +301,8 @@ internal sealed partial class AutomationForm
             if (!MyListingsImport.IsOwnedListUrl(url)) continue;
             try
             {
-                await NavigateOwnedListAsync(url, token);
-                var row = await LocateOwnedListRepostAsync(job, token, requireRepostButton: false);
-                if (row.Status != "found" || string.IsNullOrWhiteSpace(row.Stamp) ||
-                    string.Equals(row.Stamp, job.PendingRepostBeforeStamp, StringComparison.Ordinal))
-                    continue;
+                if (!await ReadRepostConfirmationAsync(job, url, token)) continue;
+                ClearSubmissionReviewAlert(job);
                 job.RequiresReview = false;
                 job.InitialCompleted = true;
                 job.LastSucceededUtc = DateTime.UtcNow;
@@ -309,6 +320,13 @@ internal sealed partial class AutomationForm
                 AppendLog("보류 자동 해제: 정확한 등록번호 " + job.ListingNumber + "의 사이트 재등록 시각 변경 확인");
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (OwnedListLoginPendingException)
+            {
+                _autoLogin?.ObserveOwnedListLoginRedirect();
+                _loginRecoveryPauseUntilUtc = DateTime.UtcNow.AddSeconds(30);
+                BeginConnectionRecovery("login");
+                AppendLog($"{_system} 보류 재검증 중 로그인 전환 감지 · 로그인 복구 후 관리목록을 다시 확인합니다.");
+            }
             catch (Exception ex) { AppendLog("보류 재검증 실패: " + job.ListingNumber + " / " + ex.GetType().Name); }
         }
         if (reconciled > 0) { _jobsGrid.Refresh(); _autoGrid.Refresh(); RefreshAutoSummary(); }
