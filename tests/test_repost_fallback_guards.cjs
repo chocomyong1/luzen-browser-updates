@@ -75,7 +75,9 @@ assert.match(myListingsUi, /ReconcilePendingRepostsAsync\(cancellation\.Token\)/
 // Uncertain items are reconciled in the background, one at a time, using
 // an exact own-list ID binding AND a changed server-side stamp. The method must
 // never assume an old (<2h) pending checkpoint is safe to repost.
-assert.match(automation, /await VerifyOneHeldListingInBackgroundAsync\(candidate\)/);
+assert.doesNotMatch(automation.slice(automation.indexOf('private async Task SchedulerTickAsync()'),
+  automation.indexOf('private async Task<bool> VerifyOwnedListReadableAsync(')),
+  /await VerifyOneHeldListingInBackgroundAsync\(candidate\)/);
 const schedulerTick = automation.split('private async Task SchedulerTickAsync()')[1]
   ?.split('private async Task VerifyOneHeldListingInBackgroundAsync')[0] || '';
 assert(schedulerTick.indexOf('await ExecuteJobAsync(job, false)') >= 0);
