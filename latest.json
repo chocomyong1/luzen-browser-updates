@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.60",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.60/LuzenBrowser_22.3.60_BinaryUpdate.zip",
-  "sha256": "b844592b13f1b24977ae3e953616cc7411e0b27bef31e3a4b05d0f154d665d99",
+  "version": "22.3.61",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.61/LuzenBrowser_22.3.61_BinaryUpdate.zip",
+  "sha256": "383d5beb2b06a2ee0c389287e21e02f2b546f5223490b7619514e7f8c1a287c5",
   "format": "binary",
-  "releaseNotes": "가격 수정·저장 중에도 A/B/C 자동등록이 멈추지 않습니다. 자동 실행 중 변경된 가격은 해당 등록번호의 다음 재등록 순번에만 반영하며, 확인 대기 매물은 중복 제출하지 않습니다."
+  "releaseNotes": "기존 16자리 등록번호 재등록의 제출 결과가 불확실해도 무한 보류하지 않습니다. 다음 정상 순번에 같은 등록번호를 재확인한 뒤 재등록하며 2분마다 보류 조회하는 작업을 중지합니다. 신규 등록·가격 변경의 불확실한 제출은 보호합니다."
 }
