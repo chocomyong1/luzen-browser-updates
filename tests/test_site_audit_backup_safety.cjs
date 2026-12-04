@@ -18,6 +18,8 @@ assert.match(model, /SiteAuditMismatchCount/);
 assert.match(audit, /requireRepostButton: false/);
 assert.match(audit, /row\.Status != "found" \|\| string\.IsNullOrWhiteSpace\(row\.Stamp\)/);
 assert.match(audit, /candidate\.SiteAuditMismatchCount >= 2/);
+assert.match(audit, /EffectiveOperation\(candidate\) == "재등록"/);
+assert.match(audit, /candidate\.LastStatus = "등록시각 불일치 · 다음 순번 유지"/);
 assert.match(audit, /candidate\.RequiresReview = true/);
 assert.match(audit, /candidate\.NextDueUtc = DateTime\.MaxValue/);
 assert.match(audit, /candidate\.LastStatus = "사이트 재등록 시각 재확인 필요"/);

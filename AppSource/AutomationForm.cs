@@ -104,6 +104,7 @@ internal sealed partial class AutomationForm : Form
     private CancellationTokenSource? _pendingReviewRun;
     private DateTime _nextPendingReviewUtc = DateTime.MaxValue;
     private int _pendingReviewCursor;
+    private int _recoveredUncertainRepostsOnLaunch;
     // A signed-out B/C profile can redirect every managed-list request to
     // login. Do not make dozens of jobs race the same background sign-in.
     private DateTime _loginRecoveryPauseUntilUtc = DateTime.MinValue;
@@ -193,7 +194,17 @@ internal sealed partial class AutomationForm : Form
                 oldJob.LastStatus = "제목 보호 모드: 가격 예약 자동 제출 중지";
             }
         }
-        if (releasedTitleOnlyHolds) _config.Save();
+        // Old versions indefinitely held same-ID reposts after an uncertain
+        // success screen. Restore ONLY pre-existing enabled, verified-ID
+        // repost jobs; never release new listing / price edit holds.
+        foreach (var job in _jobs)
+            if (MoveUncertainRepostToNextTurn(job, startup: true))
+                _recoveredUncertainRepostsOnLaunch++;
+        if (releasedTitleOnlyHolds || _recoveredUncertainRepostsOnLaunch > 0)
+        {
+            _config.Jobs = _jobs.ToList();
+            _config.Save();
+        }
         Text = "Luzen Browser V22 - 자동 업데이트 지원";
         StartPosition = FormStartPosition.CenterParent;
         MinimumSize = new Size(960, 600);
@@ -406,10 +417,12 @@ internal sealed partial class AutomationForm : Form
                 NotifyAutomationIssue("내부 브라우저 시작 실패", ex.Message);
             }
             AppendLog("V22: 자동 업데이트 준비 · 자동 헤더 일괄선택 · 조회 취소 후 실행");
+            if (_recoveredUncertainRepostsOnLaunch > 0)
+                AppendLog($"이전 재등록 보류 {_recoveredUncertainRepostsOnLaunch}건을 해제하고 각 등록번호의 다음 재등록 순번으로 복구했습니다. 아직 성공으로 단정하지 않습니다.");
             int pending = _jobs.Count(j => j.RequiresReview);
             if (pending > 0)
             {
-                AppendLog($"주의: 결과 확인 대기 {pending}건. 자동 시작 후 사이트 등록시각을 백그라운드에서 검사합니다. 결과가 불명확한 글만 보류됩니다.");
+                AppendLog($"확인 필요 {pending}건: 신규 등록·가격 변경 등 재제출 위험이 있는 작업만 수동 확인을 유지합니다.");
                 foreach (var review in _jobs.Where(j => j.RequiresReview).Take(10))
                     AppendLog($"보류 사유: {review.Server} · {review.ListingNumber} · {review.LastStatus} (이전 실행 포함)");
                 if (pending > 10)
@@ -2423,9 +2436,10 @@ internal sealed partial class AutomationForm : Form
             return;
         }
         var enabled = _jobs.Where(WantsWork).ToList();
-        bool canCheckHeld = _jobs.Any(j => j.RequiresReview && j.PendingRepostAttemptUtc.HasValue &&
-            !string.IsNullOrWhiteSpace(j.PendingRepostBeforeStamp) &&
-            ListingIdentity.HasNumber(j.ListingNumber) && MyListingsImport.IsOwnedListUrl(OwnedListUrlFor(j)));
+        // Ordinary same-ID reposts are rescheduled, not held/reviewed.
+        // Other uncertain operations retain their hold without an idle-time
+        // background scanner that repeatedly interrupts the scheduler.
+        const bool canCheckHeld = false;
         if (enabled.Count == 0 && !canCheckHeld)
         {
             int autoOn = _jobs.Count(j => j.Enabled);
@@ -2454,7 +2468,7 @@ internal sealed partial class AutomationForm : Form
             }
         ConnectionRecoverySucceeded(); // New run starts a fresh alert incident.
         _schedulerRunning = true; _timer.Start();
-        _nextPendingReviewUtc = DateTime.UtcNow.AddSeconds(15);
+        _nextPendingReviewUtc = DateTime.MaxValue; // No periodic held-repost scan.
         // Old builds scheduled each item at a fixed 30-minute interval. Hourly
         // per-server allocation now controls the pace; remove old future times.
         var schedulerStartUtc = DateTime.UtcNow;
@@ -2467,7 +2481,8 @@ internal sealed partial class AutomationForm : Form
                 ("오류 (미제출)" or "로그인 전환 대기 (미제출)" or
                  "관리목록 표시 복구 대기 (미제출)" or
                  "B VPN·관리목록 연결 재확인 대기 (미제출)" or
-                 "사이트 서버 재등록 간격 대기");
+                 "사이트 서버 재등록 간격 대기" or
+                 "재등록 결과 미확정 · 다음 순번 대기");
             if (!pendingCooldown) job.NextDueUtc = schedulerStartUtc;
         }
         _config.Save();
@@ -2805,23 +2820,8 @@ internal sealed partial class AutomationForm : Form
             _jobsGrid.Refresh();
             return;
         }
-        if (DateTime.UtcNow >= _nextPendingReviewUtc)
-        {
-            // A read-only check cannot race an active registration. Rotate
-            // candidates to avoid starving one of several pending listings.
-            _nextPendingReviewUtc = DateTime.UtcNow.AddMinutes(2);
-            var held = _jobs.Where(j => j.RequiresReview && j.PendingRepostAttemptUtc.HasValue &&
-                !string.IsNullOrWhiteSpace(j.PendingRepostBeforeStamp) &&
-                ListingIdentity.HasNumber(j.ListingNumber) &&
-                MyListingsImport.IsOwnedListUrl(OwnedListUrlFor(j)))
-                .OrderBy(j => j.PendingRepostAttemptUtc).ToList();
-            if (held.Count > 0)
-            {
-                var candidate = held[_pendingReviewCursor++ % held.Count];
-                await VerifyOneHeldListingInBackgroundAsync(candidate);
-                return; // Resume ordinary registrations at the next tick.
-            }
-        }
+        // Do not scan held reposts every two minutes. Eligible same-ID
+        // reposts are paced normally; non-repost holds need explicit review.
         if (DateTime.UtcNow >= _nextSiteAuditUtc)
         {
             await AuditOneConfirmedListingAsync();
@@ -3286,7 +3286,11 @@ internal sealed partial class AutomationForm : Form
             job.LastStatus = submitted ? "중지됨 (사이트 확인 필요)" : "중지됨";
             if (submitted) job.RequiresReview = true;
             job.NextDueUtc = submitted ? DateTime.MaxValue : DateTime.UtcNow.AddMinutes(10);
-            AppendLog("작업 중지: " + job.Title + (submitted ? " / 제출이 진행되었을 수 있으니 중복 등록 전에 반드시 확인" : ""));
+            bool nextTurn = submitted && MoveUncertainRepostToNextTurn(job);
+            AppendLog("작업 중지: " + job.Title + (submitted
+                ? nextTurn ? " / 기존 등록번호의 다음 재등록 순번으로 예약 (현재 자동 실행은 중지)" :
+                    " / 제출 결과가 불명확하여 신규 등록·가격 변경 등은 확인 필요"
+                : ""));
             AppendLog($"작업 중지 요약: {job.Server} · {job.ListingNumber} · " +
                 (submitted ? "결과 확인 필요" : "미제출"));
         }
@@ -3333,14 +3337,20 @@ internal sealed partial class AutomationForm : Form
                 if (submitted) job.RequiresReview = true;
                 job.NextDueUtc = submitted ? DateTime.MaxValue : DateTime.UtcNow.AddMinutes(10);
             }
+            // An ambiguous SAME-ID repost is not a new listing. Schedule it
+            // for its next normal turn; the next run still verifies the
+            // authenticated owned-list row and exact registration number.
+            bool queuedRepost = submitted && !_repostLoginRejected &&
+                ex is not OwnedListLoginPendingException &&
+                MoveUncertainRepostToNextTurn(job);
             AppendLog("작업 오류: " + ex.Message);
             AppendLog($"{(flow.Operation == "재등록" ? "재등록 실패 요약:" : "등록 실패 요약:")} " +
                 $"{job.Server} · {job.ListingNumber} · {ex.Message}");
-            if (!dryRun && !missingOwnedListing) NotifyAutomationIssue(
+            if (!dryRun && !missingOwnedListing && !queuedRepost) NotifyAutomationIssue(
                 submitted ? "제출 결과 확인 필요" : "등록 작업 오류", ex.Message, job);
-            if (_schedulerRunning && submitted && !_repostLoginRejected && ex is not OwnedListLoginPendingException)
-                AppendLog("결과 확인이 필요한 물품 1건만 보류했습니다. 다른 정상 물품은 계속 등록하며 " +
-                    "해당 물품은 사이트의 정확한 등록번호·재등록 시각을 백그라운드에서 검사합니다.");
+            if (_schedulerRunning && submitted && !queuedRepost &&
+                !_repostLoginRejected && ex is not OwnedListLoginPendingException)
+                AppendLog("제출 결과가 불명확한 신규 등록·가격 변경 등은 확인 대기를 유지합니다. 다른 정상 물품은 계속 등록합니다.");
         }
         finally
         {

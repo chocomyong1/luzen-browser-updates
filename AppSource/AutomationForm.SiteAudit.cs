@@ -45,13 +45,28 @@ internal sealed partial class AutomationForm
             candidate.SiteAuditMismatchCount = mismatch ? candidate.SiteAuditMismatchCount + 1 : 0;
             if (candidate.SiteAuditMismatchCount >= 2)
             {
-                // Repeatable, affirmative site evidence disagrees with the
-                // local success time. Only THIS job is held, never reposted.
-                candidate.RequiresReview = true;
-                candidate.NextDueUtc = DateTime.MaxValue;
-                candidate.LastStatus = "사이트 재등록 시각 재확인 필요";
-                AppendLog($"사이트 시각 2회 불일치 · {candidate.Server} · {candidate.ListingNumber} · 해당 글만 보류 (재제출 없음)");
-                NotifyAutomationIssue("재등록 시각 불일치", "사이트에 표시된 재등록 시각이 로컬 성공 기록과 2회 연속 다릅니다.", candidate);
+                // Two timestamp mismatches do not justify indefinitely
+                // disabling an existing exact-ID repost. It will recheck its
+                // owned-list row on its next normal scheduler turn instead.
+                if (EffectiveOperation(candidate) == "재등록" &&
+                    ListingIdentity.HasNumber(candidate.ListingNumber) &&
+                    MyListingsImport.IsOwnedListUrl(OwnedListUrlFor(candidate)) &&
+                    string.IsNullOrWhiteSpace(candidate.PendingSitePriceTarget))
+                {
+                    candidate.SiteAuditMismatchCount = 0;
+                    candidate.LastStatus = "등록시각 불일치 · 다음 순번 유지";
+                    AppendLog($"사이트 시각 2회 불일치 · {candidate.Server} · {candidate.ListingNumber} · 자동등록은 유지하고 다음 순번에서 등록번호를 재검증합니다.");
+                }
+                else
+                {
+                    // A NEW listing or price edit may have had a different
+                    // outcome: preserve the strict hold for those operations.
+                    candidate.RequiresReview = true;
+                    candidate.NextDueUtc = DateTime.MaxValue;
+                    candidate.LastStatus = "사이트 재등록 시각 재확인 필요";
+                    AppendLog($"사이트 시각 2회 불일치 · {candidate.Server} · {candidate.ListingNumber} · 해당 글만 보류 (재제출 없음)");
+                    NotifyAutomationIssue("재등록 시각 불일치", "사이트에 표시된 재등록 시각이 로컬 성공 기록과 2회 연속 다릅니다.", candidate);
+                }
             }
             else if (mismatch)
             {
