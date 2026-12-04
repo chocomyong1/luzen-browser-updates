@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.59",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.59/LuzenBrowser_22.3.59_BinaryUpdate.zip",
-  "sha256": "c5748f150132f08fe5e7046fbc1042743315bd8d064ddf3b0e9857e53b99791a",
+  "version": "22.3.60",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.60/LuzenBrowser_22.3.60_BinaryUpdate.zip",
+  "sha256": "b844592b13f1b24977ae3e953616cc7411e0b27bef31e3a4b05d0f154d665d99",
   "format": "binary",
-  "releaseNotes": "앱 상단에서 A/B/C 자동등록 상태를 실시간으로 확인할 수 있습니다. 관리목록의 정확한 등록번호와 등록시각으로 재등록 결과를 확인하며 불확실한 건의 재제출과 반복 알림을 방지합니다."
+  "releaseNotes": "가격 수정·저장 중에도 A/B/C 자동등록이 멈추지 않습니다. 자동 실행 중 변경된 가격은 해당 등록번호의 다음 재등록 순번에만 반영하며, 확인 대기 매물은 중복 제출하지 않습니다."
 }
