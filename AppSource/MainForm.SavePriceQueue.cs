@@ -128,7 +128,7 @@ internal sealed partial class MainForm
 
         _integratedPriceQueueRunning = true;
         _integratedPriceStopRequested = false;
-        int verified = 0, requested = 0;
+        int verified = 0, requested = 0, deferred = 0;
         string failure = "";
         try
         {
@@ -152,6 +152,7 @@ internal sealed partial class MainForm
                     var result = await IntegratedOwner(system).ApplySavedPricesSequentialAsync(
                         batch.Select(item => item.Job).ToList());
                     verified += result.Verified;
+                    deferred += result.Deferred;
                     if (!result.Succeeded)
                     {
                         failure = system + " · " + result.Failure;
@@ -167,7 +168,7 @@ internal sealed partial class MainForm
             if (_integratedPriceStopRequested && failure.Length == 0)
                 failure = "남은 가격 반영 중지 요청 · 미처리 글은 사이트에 제출하지 않았습니다.";
             _status.Text = failure.Length == 0
-                ? $"  순차 가격 반영 완료 · {verified}/{requested}건 사이트 확인 · 대기 0건"
+                ? $"  가격 저장 완료 · 사이트 확인 {verified}건 · 다음 자동등록 순번 예약 {deferred}건 · 대기 0건"
                 : $"  순차 가격 반영 중단 · {verified}/{requested}건 사이트 확인 · {failure}";
         }
         catch (Exception ex)

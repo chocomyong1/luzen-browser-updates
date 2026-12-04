@@ -9,7 +9,7 @@ namespace LuzenBrowserReplica;
 // Save is the user's one approval for the precise set of saved price targets.
 // New listings are only saved locally. Existing OWN buy listings are processed
 // one at a time, never by manipulating their listing numbers or posting twice.
-internal readonly record struct SavedPriceApplyResult(int Planned, int Verified, string Failure)
+internal readonly record struct SavedPriceApplyResult(int Planned, int Verified, string Failure, int Deferred = 0)
 {
     public bool Succeeded => string.IsNullOrEmpty(Failure);
 }
@@ -30,8 +30,8 @@ internal sealed partial class AutomationForm
         // site request when a previous attempt is ambiguous or an import/edit
         // is already in flight.
         string problem = "";
-        if (_busy || _myListingsImportRunning || _sitePriceBatchRunning ||
-            _siteRequestTraceActive || _activeSitePriceJob is not null)
+        if ((!_schedulerRunning && _busy) || _myListingsImportRunning || _sitePriceBatchRunning ||
+            _siteRequestTraceActive || (!_schedulerRunning && _activeSitePriceJob is not null))
             problem = "다른 사이트 작업이 진행 중입니다. 가격은 저장됐지만 사이트에는 아직 반영되지 않았습니다.";
         string account = ItemManiaAccountStore.Load(_system).UserId;
         if (problem.Length == 0 && (string.IsNullOrWhiteSpace(account) ||
@@ -58,7 +58,44 @@ internal sealed partial class AutomationForm
             return new SavedPriceApplyResult(targets.Count, 0, problem);
         }
 
-        if (_schedulerRunning) PauseScheduler();
+        // Saving a price during auto-registration must not stop the scheduler.
+        // Reuse the existing per-listing, next-turn approved-price reservation.
+        if (_schedulerRunning)
+        {
+            if (!SitePriceEdit.AutomaticPriceSubmissionEnabled)
+            {
+                const string disabled = "가격 자동 제출이 비활성화되어 예약하지 않았습니다.";
+                AppendLog("가격 수정 예약 보류: " + disabled);
+                return new SavedPriceApplyResult(targets.Count, 0, disabled);
+            }
+            if (targets.Any(job => !job.Enabled ||
+                ReferenceEquals(job, _currentlyExecutingJob) ||
+                ReferenceEquals(job, _activeSitePriceJob)))
+            {
+                const string active = "자동 OFF 또는 현재 제출 중인 등록번호는 이번 저장에서 예약하지 않았습니다. 해당 작업 완료 후 다시 저장하세요.";
+                AppendLog("가격 수정 예약 보류: " + active);
+                return new SavedPriceApplyResult(targets.Count, 0, active);
+            }
+            var previous = targets.Select(job => (Job: job, job.SchedulerApprovedSitePriceTarget)).ToArray();
+            try
+            {
+                foreach (var job in targets)
+                    job.SchedulerApprovedSitePriceTarget = job.PendingSitePriceTarget;
+                _config.Jobs = _jobs.ToList();
+                _config.Save();
+            }
+            catch (Exception ex)
+            {
+                foreach (var (job, approval) in previous)
+                    job.SchedulerApprovedSitePriceTarget = approval;
+                AppendLog("가격 수정 예약 저장 실패: " + ex.Message);
+                return new SavedPriceApplyResult(targets.Count, 0, "예약 저장 실패: " + ex.Message);
+            }
+            AppendLog($"자동등록 유지 · 가격 수정 {targets.Count}건은 다음 정상 재등록 순번에 적용 예약 (추가 제출 0건)");
+            SitePriceBatchProgress?.Invoke($"가격 변경 {targets.Count}건 예약 · 자동등록 계속 실행 · 다음 차례 반영", false, null);
+            _jobsGrid.Refresh(); _autoGrid.Refresh(); RefreshAutoSummary();
+            return new SavedPriceApplyResult(targets.Count, 0, "", targets.Count);
+        }
         // Only one sequential runner per A/B/C system; MainForm awaits these
         // runners in A -> B -> C order instead of launching three at once.
         _sitePriceBatchCancellation = new CancellationTokenSource();

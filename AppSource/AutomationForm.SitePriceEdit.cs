@@ -531,7 +531,41 @@ internal sealed partial class AutomationForm
             MessageBox.Show(this, "가격은 10원 단위로 입력해 주세요.", "가격 확인");
             return;
         }
-        if (_schedulerRunning) PauseScheduler();
+        if (_schedulerRunning)
+        {
+            // When a scheduler is active, the explicit single-item button
+            // approves this price for its next ordinary repost turn instead.
+            string desired = ((long)amount.Value).ToString();
+            string issue = "자동 가격 제출이 비활성화되어 있습니다.";
+            if (!SitePriceEdit.AutomaticPriceSubmissionEnabled ||
+                !TryPlanAutomaticPriceApply(new[] { job }, desired, out _, out issue))
+            {
+                MessageBox.Show(this, issue, "가격 예약 불가", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            var before = (Price: job.Price, Pending: job.PendingSitePriceTarget,
+                Approved: job.SchedulerApprovedSitePriceTarget);
+            try
+            {
+                job.Price = desired;
+                job.PendingSitePriceTarget = desired;
+                job.SchedulerApprovedSitePriceTarget = desired;
+                _config.Jobs = _jobs.ToList();
+                _config.Save();
+            }
+            catch (Exception ex)
+            {
+                (job.Price, job.PendingSitePriceTarget, job.SchedulerApprovedSitePriceTarget) =
+                    (before.Price, before.Pending, before.Approved);
+                MessageBox.Show(this, "가격 예약 저장 실패: " + ex.Message, "가격 예약 오류");
+                return;
+            }
+            _jobsGrid.Refresh(); _autoGrid.Refresh(); RefreshAutoSummary();
+            AppendLog($"자동등록 유지 · 단건 가격 예약: {job.Server} · {job.ListingNumber} → {desired}원 (다음 순번)");
+            MessageBox.Show(this, "자동등록은 계속 실행합니다. 새 가격은 이 글의 다음 정상 재등록 순번에 적용됩니다.",
+                "가격 수정 예약 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         await ApplySitePriceAsync(job, bulkApproval: false, nativeSingleApproval: true,
             manuallyApprovedPrice: (long)amount.Value, backgroundApproved: true);
     }
@@ -565,7 +599,11 @@ internal sealed partial class AutomationForm
             MessageBox.Show(this, "현재 사이트 계정과 이 등록글의 계정이 일치하지 않습니다.", "계정 확인");
             return false;
         }
-        if (_schedulerRunning) PauseScheduler();
+        if (_schedulerRunning)
+        {
+            MessageBox.Show(this, "자동등록 중에는 가격 보류 재조회로 스케줄러를 멈추지 않습니다. 직접 일시정지한 뒤 조회하세요.", "자동등록 유지");
+            return false;
+        }
         if (_busy) return false;
         _busy = true;
         _state.Text = "이전 가격 수정 결과 재조회 중 (재제출 없음)";
@@ -675,7 +713,11 @@ internal sealed partial class AutomationForm
                 "계정 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
-        if (_schedulerRunning) PauseScheduler();
+        if (_schedulerRunning)
+        {
+            MessageBox.Show(this, "읽기 전용 가격 재조회는 자동등록 중에는 진행하지 않습니다. 직접 일시정지한 뒤 조회하세요.", "자동등록 유지");
+            return;
+        }
         using var dialog = new Form
         {
             Text = "가격 변경 결과 재조회 · 제출 없음", Width = 460, Height = 225,
@@ -807,6 +849,12 @@ internal sealed partial class AutomationForm
     // the first uncertain result; never issue a second POST for that ID.
     private async Task ApplyCheckedSitePricesNowAsync()
     {
+        if (_schedulerRunning)
+        {
+            _jobsGrid.EndEdit(); _autoGrid.EndEdit();
+            await ReserveSitePricesAsync(_filteredJobs.Where(j => j.SelectedForBulk).ToList());
+            return;
+        }
         if (_myListingsImportRunning && !await CancelImportForManualRunAsync("선택 구매글 가격 일괄 수정")) return;
         if (_busy || _myListingsImportRunning || _sitePriceBatchRunning || _siteRequestTraceActive)
         {
@@ -856,7 +904,7 @@ internal sealed partial class AutomationForm
             "선택 구매글 사이트 가격 일괄 수정", MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
 
-        if (_schedulerRunning) PauseScheduler();
+        // Active scheduler requests are routed to reservations above.
         _sitePriceBatchCancellation = new CancellationTokenSource();
         _sitePriceBatchRunning = true;
         int verified = 0;
@@ -1048,7 +1096,12 @@ internal sealed partial class AutomationForm
                 "가격·제목은 입력하지 않으며 사이트에 제출하지 않습니다. 계속할까요?",
                 "읽기 전용 수정폼 검사", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
-        if (_schedulerRunning && !fromScheduler && marketMatch is null) PauseScheduler();
+        if (_schedulerRunning && !fromScheduler && marketMatch is null)
+        {
+            _lastSitePriceEditFailure = "자동등록 중 별도 가격 제출을 차단했습니다. 다음 정상 재등록 순번에 예약하세요.";
+            AppendLog("자동등록 유지 · 별도 가격 제출 차단: " + job.ListingNumber);
+            return false;
+        }
         _busy = true;
         _activeSitePriceJob = job;
         _state.Text = "사이트 가격 수정 대상 확인 중";
