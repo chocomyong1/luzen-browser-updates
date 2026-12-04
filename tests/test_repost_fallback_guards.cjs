@@ -81,10 +81,8 @@ assert.doesNotMatch(automation.slice(automation.indexOf('private async Task Sche
 const schedulerTick = automation.split('private async Task SchedulerTickAsync()')[1]
   ?.split('private async Task VerifyOneHeldListingInBackgroundAsync')[0] || '';
 assert(schedulerTick.indexOf('await ExecuteJobAsync(job, false)') >= 0);
-assert(schedulerTick.indexOf('await ExecuteJobAsync(job, false)') <
-       schedulerTick.indexOf('await VerifyOneHeldListingInBackgroundAsync(candidate)'),
-  'do not delay a ready normal listing to inspect pending submissions');
-assert.match(automation, /_nextPendingReviewUtc = DateTime\.UtcNow\.AddMinutes\(2\)/);
+assert.doesNotMatch(schedulerTick, /VerifyOneHeldListingInBackgroundAsync|_nextPendingReviewUtc = DateTime\.UtcNow\.AddMinutes\(2\)/,
+  'ordinary repost scheduling must not run a recurring held-item background scan');
 assert.match(automation, /if \(_busy \|\| !_schedulerRunning \|\| _myListingsImportRunning \|\| _pendingMyListingsImport\) return/);
 assert.match(automation, /await ReconcilePendingRepostsAsync\(cancellation\.Token, candidate\)/);
 assert.match(automation, /requireRepostButton \? false : null/);
