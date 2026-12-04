@@ -54,7 +54,7 @@ assert.doesNotMatch(cooldownRecovery, /PauseScheduler\(/);
 const uncertainSubmissionRecovery = automation.split('catch (Exception ex) when (submitted && _repostServerCooldownRejected)')[1]
   ?.split('catch (Exception ex)')[1]?.split('finally')[0] || '';
 assert.doesNotMatch(uncertainSubmissionRecovery, /PauseScheduler\(/);
-assert.match(uncertainSubmissionRecovery, /해당 물품은 사이트의 정확한 등록번호·재등록 시각을 백그라운드에서 검사합니다/);
+assert.match(uncertainSubmissionRecovery, /MoveUncertainRepostToNextTurn\(job\)/);
 assert.match(uncertainSubmissionRecovery, /job\.RequiresReview = true/);
 assert.match(uncertainSubmissionRecovery, /submitted \? DateTime\.MaxValue/);
 // A native confirm from the owned list is allowed only in its armed exact-ID
