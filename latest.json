@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.61",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.61/LuzenBrowser_22.3.61_BinaryUpdate.zip",
-  "sha256": "383d5beb2b06a2ee0c389287e21e02f2b546f5223490b7619514e7f8c1a287c5",
+  "version": "22.3.62",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.62/LuzenBrowser_22.3.62_BinaryUpdate.zip",
+  "sha256": "28bc49afefc997fdc9a5ea8006b7b2a3c1208f71db5359729e53b7e39f8c8120",
   "format": "binary",
-  "releaseNotes": "기존 16자리 등록번호 재등록의 제출 결과가 불확실해도 무한 보류하지 않습니다. 다음 정상 순번에 같은 등록번호를 재확인한 뒤 재등록하며 2분마다 보류 조회하는 작업을 중지합니다. 신규 등록·가격 변경의 불확실한 제출은 보호합니다."
+  "releaseNotes": "B 로그인·VPN·관리목록 복구 지연은 같은 장애가 계속되는 동안 텔레그램으로 한 번만 알립니다. 앱 재시작에도 중복 알림이 차단되며 실제 로그인 관리목록 복구 확인 후에만 재알림이 허용됩니다. 2분 간격 읽기 전용 복구 확인은 유지합니다."
 }
