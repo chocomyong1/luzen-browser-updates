@@ -168,6 +168,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows login autostart and A/B scheduler safety test failed' }
           node tests/test_telegram_unexpected_stop.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Telegram unexpected-stop notifications test failed' }
+          node tests/test_connection_incident_alert_once.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Persistent connection incident Telegram de-duplication failed' }
           node tests/test_telegram_channel_status_recovery.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Separate channel/private status and delayed alerts test failed' }
           node tests/test_b_login_dom_stability.cjs
@@ -225,7 +227,7 @@ jobs:
       - name: Package binary-only update
         shell: pwsh
         run: |
-          $version = '22.3.61'
+          $version = '22.3.62'
           Copy-Item GemTracker/ItemMania_Gem_Tracker_v2_8_10_0.user.js Published/
           Compress-Archive -Path 'Published' -DestinationPath "LuzenBrowser_${version}_BinaryUpdate.zip" -CompressionLevel Optimal
           $digest = (Get-FileHash -Path "LuzenBrowser_${version}_BinaryUpdate.zip" -Algorithm SHA256).Hash
@@ -233,8 +235,8 @@ jobs:
       - name: Keep build artifact private
         uses: actions/upload-artifact@v4
         with:
-          name: vanta-windows-v22.3.61
-          path: LuzenBrowser_22.3.61_BinaryUpdate.zip
+          name: vanta-windows-v22.3.62
+          path: LuzenBrowser_22.3.62_BinaryUpdate.zip
           if-no-files-found: error
           retention-days: 7
       - name: Publish verified binary to existing automatic update channel
@@ -242,7 +244,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '22.3.61'
+          $version = '22.3.62'
           $fileName = "LuzenBrowser_${version}_BinaryUpdate.zip"
           $releaseDir = "releases/v${version}"
           New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
@@ -254,7 +256,7 @@ jobs:
             packageUrl = "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/$releaseDir/$fileName"
             sha256 = $digest
             format = 'binary'
-            releaseNotes = '기존 16자리 등록번호 재등록의 제출 결과가 불확실해도 무한 보류하지 않습니다. 다음 정상 순번에 같은 등록번호를 재확인한 뒤 재등록하며 2분마다 보류 조회하는 작업을 중지합니다. 신규 등록·가격 변경의 불확실한 제출은 보호합니다.'
+            releaseNotes = 'B 로그인·VPN·관리목록 복구 지연은 같은 장애가 계속되는 동안 텔레그램으로 한 번만 알립니다. 앱 재시작에도 중복 알림이 차단되며 실제 로그인 관리목록 복구 확인 후에만 재알림이 허용됩니다. 2분 간격 읽기 전용 복구 확인은 유지합니다.'
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path latest.json -Encoding utf8
           git config user.name 'luzen-auto-release'

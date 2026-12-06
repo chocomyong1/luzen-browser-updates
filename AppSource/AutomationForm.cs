@@ -2466,7 +2466,7 @@ internal sealed partial class AutomationForm : Form
                 }
                 return;
             }
-        ConnectionRecoverySucceeded(); // New run starts a fresh alert incident.
+        ResetConnectionRecoveryProbes(); // Restart alone does not prove website recovery.
         _schedulerRunning = true; _timer.Start();
         _nextPendingReviewUtc = DateTime.MaxValue; // No periodic held-repost scan.
         // Old builds scheduled each item at a fixed 30-minute interval. Hourly
@@ -2494,7 +2494,7 @@ internal sealed partial class AutomationForm : Form
     private void PauseScheduler()
     {
         _schedulerRunning = false; _timer.Stop();
-        ConnectionRecoverySucceeded();
+        ResetConnectionRecoveryProbes();
         _siteAuditRun?.Cancel();
         _ownedListRecoveryRun?.Cancel();
         _pendingReviewRun?.Cancel();
@@ -2508,7 +2508,7 @@ internal sealed partial class AutomationForm : Form
     {
         _sitePriceBatchCancellation?.Cancel();
         _schedulerRunning = false; _timer.Stop();
-        ConnectionRecoverySucceeded();
+        ResetConnectionRecoveryProbes();
         _siteAuditRun?.Cancel();
         _ownedListRecoveryRun?.Cancel();
         _pendingReviewRun?.Cancel();

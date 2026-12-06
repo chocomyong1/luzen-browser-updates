@@ -192,6 +192,9 @@ internal sealed class AutomationConfiguration
     public Dictionary<string, DateTime> LastServerAttemptUtc { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, HourlyServerCounter> ServerHourlyCounters { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> SubmissionReviewAlerts { get; set; } = new();
+    // Persistent per-A/B/C outage incident latch. A 15-minute throttle
+    // is not enough: B can restart before its login is restored.
+    public bool ConnectionOutageAlertSent { get; set; }
     public List<ListingJob> Jobs { get; set; } = new();
     public List<AutomationWorkflow> Workflows { get; set; } = new();
 

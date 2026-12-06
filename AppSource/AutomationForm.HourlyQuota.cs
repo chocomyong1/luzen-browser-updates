@@ -104,10 +104,30 @@ internal sealed partial class AutomationForm
         _failedConnectionRecoveryProbes = 0;
     }
 
-    private void ConnectionRecoverySucceeded()
+    // Start/pause/stop resets probe counters without claiming the website is
+    // reachable. Never unlock Telegram merely because the app restarted.
+    private void ResetConnectionRecoveryProbes()
     {
         _activeConnectionRecovery = "";
         _failedConnectionRecoveryProbes = 0;
+    }
+
+    // Only called after an authenticated OWN-list page was verified.
+    private void ConnectionRecoverySucceeded()
+    {
+        ResetConnectionRecoveryProbes();
+        if (!_config.ConnectionOutageAlertSent) return;
+        _config.ConnectionOutageAlertSent = false;
+        try
+        {
+            _config.Save();
+            AppendLog($"{_system} 사이트 연결 복구 확인 · 동일 장애 텔레그램 알림 잠금 해제");
+        }
+        catch (Exception ex)
+        {
+            _config.ConnectionOutageAlertSent = true;
+            AppendLog("연결 복구 알림 상태 저장 실패: " + ex.GetType().Name);
+        }
     }
 
     private void ConnectionRecoveryProbeFailed(string kind, string category, string details)
@@ -115,12 +135,12 @@ internal sealed partial class AutomationForm
         BeginConnectionRecovery(kind);
         _failedConnectionRecoveryProbes++;
         AppendLog($"{_system} 연결 복구 재검사 {_failedConnectionRecoveryProbes}회 연속 실패 · 실제 제출 없음");
-        // Recovery is still in progress. Two failed probes, not one failed
-        // navigation, establish a sustained outage. NotifyAutomationIssue
-        // also groups all connection categories into a 15-minute incident.
+        // Two failed probes establish an outage; the Telegram incident latch
+        // stays set through additional probes and application restarts.
         if (_schedulerRunning && _failedConnectionRecoveryProbes >= 2)
         {
-            NotifyAutomationIssue(category, details);
+            if (!_config.ConnectionOutageAlertSent)
+                NotifyAutomationIssue(category, details);
             // Exactly the lower Telegram alert: B "사이트 로그인 복구 지연"
             // after two failed read-only login probes. Not a failed site POST.
             if (_system == "B" && kind == "login" &&
@@ -151,7 +171,20 @@ internal sealed partial class AutomationForm
         // Login, VPN and management-page failures are one connectivity incident,
         // not three independent alerts if the site changes its error wording.
         string key = IsTransientConnectionIssue(category) ? "연결 장애" : category;
-        if (category == "제출 결과 확인 필요" && job is not null)
+        if (IsTransientConnectionIssue(category))
+        {
+            // Save before sending so an automatic B login restart cannot
+            // resend the same warning. One warning per unresolved incident.
+            if (_config.ConnectionOutageAlertSent) return;
+            _config.ConnectionOutageAlertSent = true;
+            try { _config.Save(); }
+            catch (Exception ex)
+            {
+                // Retain the in-memory gate even if disk IO is transient.
+                AppendLog("연결 장애 중복 알림 상태 저장 실패: " + ex.GetType().Name);
+            }
+        }
+        else if (category == "제출 결과 확인 필요" && job is not null)
         {
             string listingKey = SubmissionReviewAlertKey(job);
             if (!_config.SubmissionReviewAlerts.Add(listingKey)) return;
