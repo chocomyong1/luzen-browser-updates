@@ -25,7 +25,7 @@ const tick = scheduler.slice(scheduler.indexOf('private async Task SchedulerTick
     scheduler.indexOf('private async Task ExecuteJobAsync('));
 assert.match(tick, /ConnectionRecoverySucceeded\(\)/);
 assert.match(tick, /VerifyOwnedListReadableAsync\([^)]+\) && _schedulerRunning/);
-assert.match(tick, /_failedConnectionRecoveryProbes/);
+assert.match(tick, /ConnectionRecoveryProbeFailed\(/);
 const beginning = scheduler.slice(scheduler.indexOf('private void StartScheduler('),
     scheduler.indexOf('private bool CanRunNow('));
 assert.match(beginning, /ResetConnectionRecoveryProbes\(\)/);
