@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.62",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.62/LuzenBrowser_22.3.62_BinaryUpdate.zip",
-  "sha256": "28bc49afefc997fdc9a5ea8006b7b2a3c1208f71db5359729e53b7e39f8c8120",
+  "version": "22.3.63",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.63/LuzenBrowser_22.3.63_BinaryUpdate.zip",
+  "sha256": "1b75f43a9e688bbbbb6155cc810d3ff5f924d0e3a0b5ab4e60bd0183e60a8e09",
   "format": "binary",
-  "releaseNotes": "B 로그인·VPN·관리목록 복구 지연은 같은 장애가 계속되는 동안 텔레그램으로 한 번만 알립니다. 앱 재시작에도 중복 알림이 차단되며 실제 로그인 관리목록 복구 확인 후에만 재알림이 허용됩니다. 2분 간격 읽기 전용 복구 확인은 유지합니다."
+  "releaseNotes": "B 로그인 폼이 공식 사이트 내부 프레임에 있어도 찾아 재로그인을 시도합니다. 관리목록에서 로그인 화면으로 이동하면 공식 홈페이지의 로그인 링크를 통해 복구하며, 단순 2회 실패로 A/B/C를 즉시 재시작하지 않습니다. 인증 실패 또는 추가 인증 시 무리하게 제출하지 않습니다."
 }
