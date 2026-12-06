@@ -141,11 +141,14 @@ internal sealed partial class AutomationForm
         {
             if (!_config.ConnectionOutageAlertSent)
                 NotifyAutomationIssue(category, details);
-            // Exactly the lower Telegram alert: B "사이트 로그인 복구 지연"
-            // after two failed read-only login probes. Not a failed site POST.
+            // A transient login redirect must not restart A/B/C before
+            // attempting first-party session recovery. CAPTCHA/2FA requires
+            // a person, not a restart loop.
             if (_system == "B" && kind == "login" &&
                 category == "사이트 로그인 복구 대기" &&
-                _failedConnectionRecoveryProbes == 2)
+                _failedConnectionRecoveryProbes == 6 &&
+                _autoLogin?.HasAttemptedRecoveryHomepage == true &&
+                _autoLogin.RequiresManualVerification == false)
                 PersistentLoginRecoveryFailed?.Invoke();
         }
     }

@@ -2587,6 +2587,7 @@ internal sealed partial class AutomationForm : Form
                 else if (await VerifyOwnedListReadableAsync(loginCheck.Token) && _schedulerRunning)
                 {
                     _loginRecoveryPauseUntilUtc = DateTime.MinValue;
+                    _autoLogin?.ConfirmAuthenticatedOwnList();
                     ConnectionRecoverySucceeded();
                     AppendLog($"{_system} 사이트 로그인과 본인 관리목록을 다시 확인했습니다. 다음 정상 순번부터 실행합니다.");
                 }
@@ -2609,12 +2610,29 @@ internal sealed partial class AutomationForm : Form
             }
             catch (OwnedListLoginPendingException ex) when (_schedulerRunning)
             {
-                // The site's own page still requires sign-in. The background
-                // login may have been attempted; its result is not yet proof
-                // of an authenticated own-list page.
                 AppendLog($"{_system} 로그인 페이지 재확인: {ex.GetType().Name} · 등록 미제출");
-                ConnectionRecoveryProbeFailed("login", "사이트 로그인 복구 대기",
-                    "아이템매니아가 로그인 화면으로 다시 이동했습니다.");
+                if (_autoLogin is not null)
+                {
+                    try
+                    {
+                        bool attempted = await _autoLogin.RecoverOfficialSessionAsync(loginCheck.Token);
+                        if (attempted)
+                            AppendLog($"{_system} 공식 로그인 홈 경유 복구 시도 · 다음 관리목록 확인 대기");
+                        else if (_autoLogin.RequiresManualVerification)
+                            AppendLog($"{_system} 추가 인증 필요 · 자동 로그인 반복/등록 제출을 중단했습니다.");
+                    }
+                    catch (OperationCanceledException) when (loginCheck.IsCancellationRequested)
+                    {
+                        AppendLog($"{_system} 로그인 복구 제한시간 도달 · 다음 주기에 재확인");
+                    }
+                    catch (Exception recoverEx)
+                    {
+                        AppendLog($"{_system} 로그인 복구 경로 오류: {recoverEx.GetType().Name}");
+                    }
+                }
+                if (_schedulerRunning)
+                    ConnectionRecoveryProbeFailed("login", "사이트 로그인 복구 대기",
+                        "로그인 복구를 시도했으나 인증된 관리목록은 아직 확인되지 않았습니다.");
             }
             catch (OperationCanceledException) when (loginCheck.IsCancellationRequested)
             {
@@ -2669,6 +2687,7 @@ internal sealed partial class AutomationForm : Form
                 _bRepairProxyOnRecovery = false;
                 if (await VerifyOwnedListReadableAsync(check.Token) && _schedulerRunning)
                 {
+                    _autoLogin?.ConfirmAuthenticatedOwnList();
                     _bConnectionRecoveryUtc = DateTime.MinValue;
                     _bRepairProxyOnRecovery = false;
                     ConnectionRecoverySucceeded();
@@ -2723,6 +2742,7 @@ internal sealed partial class AutomationForm : Form
             {
                 if (await VerifyOwnedListReadableAsync(check.Token) && _schedulerRunning)
                 {
+                    _autoLogin?.ConfirmAuthenticatedOwnList();
                     _ownedListRecoveryUtc = DateTime.MinValue;
                     ConnectionRecoverySucceeded();
                     AppendLog($"{_system} 본인 관리목록 복구 확인 완료. 다음 정상 순번부터 재개합니다.");
@@ -2866,7 +2886,7 @@ internal sealed partial class AutomationForm : Form
             }
             if (!MyListingsImport.IsOwnedListUrl(page.PageUrl))
             {
-                if (++otherPageReads >= 2)
+                if (++otherPageReads >= 3)
                 {
                     _autoLogin?.ObserveOwnedListLoginRedirect();
                     if (_autoLogin is not null) await _autoLogin.TryLoginAsync();

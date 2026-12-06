@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=n=>fs.readFileSync(path.join(__dirname,'../AppSource',n),'utf8');
+const login=read('ItemManiaLogin.cs'),auto=read('AutomationForm.cs'),extract=read('MyListingsImport.cs'),alerts=read('AutomationForm.HourlyQuota.cs');
+assert.match(login,/public async Task<bool> RecoverOfficialSessionAsync\(CancellationToken token\)/);
+assert.match(login,/web\.Navigate\("https:\/\/www\.itemmania\.com\/"\)|_view\.CoreWebView2\.Navigate\("https:\/\/www\.itemmania\.com\/"\)/);
+assert.match(login,/const docs=\[document\]/);
+assert.match(login,/frame\.contentDocument/);
+assert.match(login,/officialDoc\(child\)/);
+assert.match(login,/loginDocument=password\.ownerDocument/);
+assert.match(login,/el\.ownerDocument\.defaultView/);
+assert.match(extract,/hostFrame && !hostFrame\.getClientRects\(\)\.length/);
+assert.match(auto,/await _autoLogin\.RecoverOfficialSessionAsync\(loginCheck\.Token\)/);
+assert.match(auto,/_autoLogin\?\.ConfirmAuthenticatedOwnList\(\)/);
+assert.match(alerts,/_failedConnectionRecoveryProbes == 6/);
+assert.match(alerts,/_autoLogin\.RequiresManualVerification == false/);
+assert.doesNotMatch(alerts,/_failedConnectionRecoveryProbes == 2\)\s*PersistentLoginRecoveryFailed/);
+console.log('PASS B authentication repair: same-origin framed sign-in, first-party home retry, no premature full-process restart');

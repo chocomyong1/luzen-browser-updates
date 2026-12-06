@@ -575,9 +575,14 @@ internal static class MyListingsImport
   }
   const loginRequired=docs.some(d=>{
     let path=''; try {path=d.location.pathname||'';}catch{}
-    const pw=d.querySelector('input[type="password"]');
-    const hasSubmit=[...d.querySelectorAll('button,input[type="submit"]')].some(e=>/로그인|log\s*in|sign\s*in/i.test(clip(e.textContent||e.value,80)));
-    return /login|signin|auth/i.test(path) ||
+    // Hidden reusable login frames must not invalidate an authenticated list.
+    let hostFrame=null; try {hostFrame=d.defaultView?.frameElement||null;}catch{}
+    if(hostFrame && !hostFrame.getClientRects().length) return false;
+    const pw=[...d.querySelectorAll('input[type="password"]')]
+      .find(e=>e.getClientRects().length&&!e.disabled);
+    const hasSubmit=[...d.querySelectorAll('button,input[type="submit"]')]
+      .some(e=>e.getClientRects().length&&/로그인|log\s*in|sign\s*in/i.test(clip(e.textContent||e.value,80)));
+    return (d===document && /login|signin|auth/i.test(path)) ||
       (!!pw && (hasSubmit || /로그인|login/i.test(clip(d.title,180))));
   });
   if (loginRequired) return fail('로그인이 필요합니다. 매니아 계정 설정을 확인하세요.',true);

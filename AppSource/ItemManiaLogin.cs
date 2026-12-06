@@ -157,6 +157,9 @@ internal sealed class ItemManiaAutoLogin : IDisposable
     private DateTime _lastAttemptUtc = DateTime.MinValue;
     private DateTime _lastOpenLoginUtc = DateTime.MinValue;
     private DateTime _lastLoginNavigationUtc = DateTime.MinValue;
+    private DateTime _lastRecoveryHomepageUtc = DateTime.MinValue;
+    public bool HasAttemptedRecoveryHomepage { get; private set; }
+    public bool RequiresManualVerification { get; private set; }
     private int _accountRevision = ItemManiaAccountStore.Revision;
     private bool _checking;
     private bool _disposed;
@@ -180,6 +183,13 @@ internal sealed class ItemManiaAutoLogin : IDisposable
     // login state needs checking. The normal ten-minute submit throttle is
     // too long for an expired session, but never retry bad credentials in a
     // rapid loop: leave at least two minutes after a real login form submit.
+    public void ConfirmAuthenticatedOwnList()
+    {
+        RequiresManualVerification = false;
+        HasAttemptedRecoveryHomepage = false;
+        _lastRecoveryHomepageUtc = DateTime.MinValue;
+    }
+
     public void ObserveOwnedListLoginRedirect()
     {
         if (DateTime.UtcNow - _lastAttemptUtc >= TimeSpan.FromMinutes(2))
@@ -222,7 +232,9 @@ internal sealed class ItemManiaAutoLogin : IDisposable
             _accountRevision = ItemManiaAccountStore.Revision;
             _lastAttemptUtc = DateTime.MinValue;
             _lastOpenLoginUtc = DateTime.MinValue;
+            RequiresManualVerification = false;
         }
+        if (RequiresManualVerification) return;
         if (DateTime.UtcNow - _lastAttemptUtc < TimeSpan.FromMinutes(10)) return;
         var account = ItemManiaAccountStore.Load(_system);
         if (!account.IsConfigured || !account.AutoLoginEnabled) return;
@@ -240,13 +252,33 @@ internal sealed class ItemManiaAutoLogin : IDisposable
                   const user = __ITEMMANIA_USER__;
                   const pass = __ITEMMANIA_PASSWORD__;
                   const visible = e => !!(e && e.getClientRects().length && !e.disabled && !e.readOnly);
-                  const passwords = [...document.querySelectorAll('input[type="password"]')].filter(visible);
-                  // More than one password field usually means reset/change-password: do not touch.
-                  if (passwords.length !== 1) return 'no-login-form';
-                  const password = passwords[0];
-                  const form = password.form || password.closest('form');
+                  const officialDoc = d => {
+                    try {
+                      const h=d.location.hostname.toLowerCase();
+                      return d.location.protocol==='https:' &&
+                        (h==='itemmania.com'||h.endsWith('.itemmania.com'));
+                    } catch {return false;}
+                  };
+                  // The authenticated list reader inspects same-origin
+                  // iframes. The login runner must inspect them as well.
+                  const docs=[document];
+                  for(let n=0;n<docs.length && n<8;n++) {
+                    for(const frame of docs[n].querySelectorAll('iframe,frame')) {
+                      try {
+                        const child=frame.contentDocument;
+                        if(child && frame.getClientRects().length && officialDoc(child) &&
+                           !docs.includes(child)) docs.push(child);
+                      } catch { /* Never read cross-origin authentication. */ }
+                    }
+                  }
+                  const passwords=docs.flatMap(d=>[...d.querySelectorAll('input[type="password"]')]
+                    .filter(visible));
+                  if(passwords.length!==1) return 'no-login-form';
+                  const password=passwords[0];
+                  const loginDocument=password.ownerDocument;
+                  const form=password.form || password.closest('form');
                   if (!form) return 'no-login-form';
-                  const context = [location.pathname, form.getAttribute('action') || '', form.id, form.className].join(' ');
+                  const context = [loginDocument.location.pathname, form.getAttribute('action') || '', form.id, form.className].join(' ');
                   const options = [...form.querySelectorAll('input:not([type="hidden"]):not([type="password"])')]
                     .filter(visible).filter(e => /^(text|email|tel|)$/i.test(e.type));
                   const idInput = options.find(e => /(^|\W)(id|uid|userid|user_id|login|account|member)(\W|$)/i.test(
@@ -259,12 +291,14 @@ internal sealed class ItemManiaAutoLogin : IDisposable
                     (buttons.length === 1 && /^(submit)$/i.test(buttons[0].type) ? buttons[0] : null);
                   if (!submit || !(/login|sign|member|로그인/i.test(context) || /로그인|log\s*in|sign\s*in/i.test(submit.textContent || submit.value || '')))
                     return 'no-login-form';
-                  if (document.querySelector('iframe[src*="captcha"], [class*="captcha"], [id*="captcha"]')) return 'needs-verification';
-                  const setValue = (el, value) => {
-                    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-                    descriptor.set.call(el, value);
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                  if(docs.some(d=>d.querySelector('iframe[src*="captcha"], [class*="captcha"], [id*="captcha"]')))
+                    return 'needs-verification';
+                  const setValue=(el,value)=>{
+                    const win=el.ownerDocument.defaultView;
+                    const descriptor=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value');
+                    descriptor.set.call(el,value);
+                    el.dispatchEvent(new win.Event('input',{bubbles:true}));
+                    el.dispatchEvent(new win.Event('change',{bubbles:true}));
                   };
                   setValue(idInput, user);
                   setValue(password, pass);
@@ -277,12 +311,14 @@ internal sealed class ItemManiaAutoLogin : IDisposable
             var result = JsonSerializer.Deserialize<string>(response) ?? "";
             if (result == "submitted")
             {
+                RequiresManualVerification = false;
                 _lastAttemptUtc = DateTime.UtcNow;
                 _lastLoginNavigationUtc = DateTime.UtcNow;
                 _notify?.Invoke("백그라운드 아이템매니아 로그인 요청 완료. 결과 확인은 등록 작업 상태로 판단합니다.");
             }
             else if (result == "needs-verification")
             {
+                RequiresManualVerification = true;
                 _lastAttemptUtc = DateTime.UtcNow;
                 _notify?.Invoke("아이템매니아 추가 인증이 필요합니다. 자동 작업을 진행할 수 없습니다.");
             }
@@ -333,6 +369,61 @@ internal sealed class ItemManiaAutoLogin : IDisposable
             _lastLoginNavigationUtc = DateTime.UtcNow;
             _notify?.Invoke("백그라운드에서 아이템매니아 로그인 절차를 진행 중입니다.");
         }
+    }
+
+    // Recovery from a proven OWN-list login redirect. Navigate ONLY to
+    // the official HTTPS homepage and follow its own login link; never
+    // guess a password endpoint or treat navigation as authentication.
+    public async Task<bool> RecoverOfficialSessionAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (_disposed || _view.IsDisposed || _view.CoreWebView2 is null ||
+            RequiresManualVerification) return false;
+        var account = ItemManiaAccountStore.Load(_system);
+        if (!account.IsConfigured || !account.AutoLoginEnabled)
+        {
+            _notify?.Invoke($"{_system} 사이트 재로그인: 아이템매니아 계정·자동 로그인 설정이 필요합니다.");
+            return false;
+        }
+        if (DateTime.UtcNow - _lastRecoveryHomepageUtc < TimeSpan.FromMinutes(2)) return false;
+        await WaitForLoginNavigationAsync(token);
+        _lastRecoveryHomepageUtc = DateTime.UtcNow;
+        HasAttemptedRecoveryHomepage = true;
+        var url = _view.Source;
+        if (ItemManiaAccountStore.IsOfficialSite(url) &&
+            System.Text.RegularExpressions.Regex.IsMatch(url!.AbsolutePath,
+                @"login|signin|member", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            ObserveOwnedListLoginRedirect();
+            await TryLoginAsync();
+            await WaitForLoginNavigationAsync(token);
+            return true;
+        }
+        var arrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<CoreWebView2NavigationCompletedEventArgs>? complete = null;
+        complete = (_, e) =>
+        {
+            if (ItemManiaAccountStore.IsOfficialSite(_view.Source))
+                arrived.TrySetResult(e.IsSuccess);
+        };
+        _view.NavigationCompleted += complete;
+        try
+        {
+            _view.CoreWebView2.Navigate("https://www.itemmania.com/");
+            if (!await arrived.Task.WaitAsync(TimeSpan.FromSeconds(15), token))
+                return false;
+        }
+        finally { _view.NavigationCompleted -= complete; }
+
+        await Task.Delay(700, token);
+        ObserveOwnedListLoginRedirect();
+        await TryLoginAsync();
+        await WaitForLoginNavigationAsync(token);
+        await Task.Delay(800, token);
+        await TryLoginAsync();
+        await WaitForLoginNavigationAsync(token);
+        _notify?.Invoke($"{_system} 공식 로그인 복구를 시도했습니다. 관리목록에서 로그인 성공을 검증합니다.");
+        return true;
     }
 
     public void Dispose()

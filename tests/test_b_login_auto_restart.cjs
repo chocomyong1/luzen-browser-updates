@@ -20,7 +20,9 @@ assert.match(event, /_schedulerRunning && _failedConnectionRecoveryProbes >= 2/)
 assert.match(event, /NotifyAutomationIssue\(category, details\)/);
 assert.match(event, /_system == "B" && kind == "login"/);
 assert.match(event, /category == "사이트 로그인 복구 대기"/);
-assert.match(event, /_failedConnectionRecoveryProbes == 2/);
+assert.match(event, /_failedConnectionRecoveryProbes == 6/);
+assert.match(event, /_autoLogin\?\.HasAttemptedRecoveryHomepage == true/);
+assert.match(event, /_autoLogin\.RequiresManualVerification == false/);
 assert.match(event, /PersistentLoginRecoveryFailed\?\.Invoke\(\)/);
 assert.doesNotMatch(event, /제출 결과 확인 필요|사이트 재제출 보류/);
 assert.match(host, /InitializeRecoveryRestart\(\)/);
