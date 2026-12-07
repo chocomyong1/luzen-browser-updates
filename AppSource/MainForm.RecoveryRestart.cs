@@ -15,8 +15,9 @@ internal sealed partial class MainForm
 
     private void InitializeRecoveryRestart()
     {
-        // Only B's repeated LOGIN readback failures produce this event.
-        // A site's ambiguous submit result is deliberately NOT a trigger.
+        // Only B's repeated read-only LOGIN/OWN-list failures on a verified
+        // route (or a proven browser hang) produce this event.
+        // Ambiguous submit results are deliberately NOT a trigger.
         _moduleB.PersistentLoginRecoveryFailed += OnBPersistentLoginRecoveryFailed;
         _recoveryRestartTimer.Tick += (_, _) => FinishRecoveryRestartIfSafe();
         FormClosing += (_, _) => _recoveryRestartTimer.Stop();
@@ -29,7 +30,7 @@ internal sealed partial class MainForm
 
         if (!RecoveryRelaunch.TryReserve(out string limited))
         {
-            _status.Text = "  B 로그인 복구 지연 · " + limited;
+            _status.Text = "  B 관리목록 복구 지연 · " + limited;
             return;
         }
 
@@ -42,7 +43,7 @@ internal sealed partial class MainForm
 
         if (!_recoveryRestartTargets.Contains('B')) return;
         _recoveryRestartRequested = true;
-        _status.Text = "  B 로그인 복구 2회 실패 · 현재 사이트 작업을 완료한 뒤 VANTA 안전 재실행";
+        _status.Text = "  B 로그인·관리목록 복구 반복 실패 · 작업 저장 후 VANTA 안전 재실행";
         // Pause, rather than Stop: DO NOT cancel a submitted registration or
         // its independent readback. Each module's own finally block persists
         // RequiresReview for a result that remains ambiguous.

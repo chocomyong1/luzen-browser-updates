@@ -12,15 +12,20 @@ const boot = src('MainForm.WindowsStartup.cs');
 const split = src('MainForm.SplitView.cs');
 const host = src('MainForm.cs');
 
-// Ordinary B login rejection must not trigger a full A/B/C process restart.
-// The dormant restart helper remains for a verified browser-hang incident.
+// Ordinary login redirects do not restart immediately. After two failed
+// read-only checks on B's verified route the safe recovery helper may restart.
+// Manual authentication and unverified VPN routes must remain paused.
 const event = alert.split('private void ConnectionRecoveryProbeFailed(')[1]
   .split('private void NotifyAutomationIssue(')[0];
 assert.match(event, /_schedulerRunning && _failedConnectionRecoveryProbes >= 2/);
 assert.match(event, /NotifyAutomationIssue\(category, details\)/);
-assert.doesNotMatch(event, /kind == "login"[\s\S]*?PersistentLoginRecoveryFailed\?\.Invoke\(\)/);
+assert.match(event, /kind == "login" \|\| kind == "B VPN"/);
+assert.match(event, /verifiedRoute && !manualAuthRequired/);
+assert.match(event, /DualSystemNetwork\.IsRouteVerified\("B"\)/);
+assert.match(event, /_autoLogin\?\.RequiresManualVerification == true/);
 assert.match(event, /kind == "browser-hang"/);
 assert.match(event, /_failedConnectionRecoveryProbes >= 6/);
+assert.match(event, /if \(repeatedOwnListFailure \|\| browserHung\)/);
 assert.match(event, /PersistentLoginRecoveryFailed\?\.Invoke\(\)/);
 assert.doesNotMatch(event, /제출 결과 확인 필요|사이트 재제출 보류/);
 assert.match(host, /InitializeRecoveryRestart\(\)/);
@@ -71,4 +76,4 @@ assert.match(restart, /bReady = await EnsureBReadyAsync\(silentStartup: true\)/)
 assert.match(restart, /else ScheduleBootBRetry\(\)/);
 assert.match(boot, /if \(IsRecoveryResumeTarget\("B"\)\)/);
 assert.match(split, /IsRecoveryResumeTarget\("B"\)/);
-console.log('PASS B login failures never restart A/B/C; restart helper remains gated for browser-hang only');
+console.log('PASS B verified route repeated own-list failure triggers safe bounded relaunch; manual auth and unverified VPN do not');

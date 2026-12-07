@@ -141,12 +141,21 @@ internal sealed partial class AutomationForm
         {
             if (!_config.ConnectionOutageAlertSent)
                 NotifyAutomationIssue(category, details);
-            // Login failure is NOT a crashed browser. Never stop A/C and
-            // restart the whole program merely because B needs sign-in.
-            // A future browser-hang diagnostic may explicitly use this
-            // event after verifying an actual dead WebView2 process.
-            if (_system == "B" && kind == "browser-hang" &&
-                _failedConnectionRecoveryProbes >= 6)
+            // A verified independent B route can still have a stuck WebView2
+            // sign-in/OWN-list session. At this point TWO read-only attempts
+            // have failed, after the normal B-only login/proxy recovery path.
+            // Ask the host to perform its safe save/pause/relaunch procedure.
+            // An unverified VPN route or a manual authentication challenge
+            // must NEVER force a whole-app relaunch.
+            bool verifiedRoute = DualSystemNetwork.IsRouteVerified("B");
+            bool manualAuthRequired = _autoLogin?.RequiresManualVerification == true;
+            bool repeatedOwnListFailure = _system == "B" &&
+                verifiedRoute && !manualAuthRequired &&
+                (kind == "login" || kind == "B VPN");
+            // Preserve the separate future WebView2-hang recovery signal.
+            bool browserHung = _system == "B" && kind == "browser-hang" &&
+                _failedConnectionRecoveryProbes >= 6;
+            if (repeatedOwnListFailure || browserHung)
                 PersistentLoginRecoveryFailed?.Invoke();
         }
     }
@@ -217,7 +226,10 @@ internal sealed partial class AutomationForm
             (connection
                 ? "\n상태: 복구 확인 2회 이상 실패 · 자동등록 대기" +
                   "\n제출: 없음 · 2분마다 자동 재확인" +
-                  "\n조치: 계속되면 해당 시스템 로그인·VPN 확인"
+                  (_system == "B" && DualSystemNetwork.IsRouteVerified("B") &&
+                   _autoLogin?.RequiresManualVerification != true
+                      ? "\n조치: 관리목록 복구 실패 시 작업 저장 후 안전 자동 재실행 시도"
+                      : "\n조치: 해당 시스템 로그인·VPN 또는 추가 인증 확인")
                 : category == "제출 결과 확인 필요"
                 ? "\n상태: 해당 물품만 재제출 보류 · 사이트 등록 결과 확인 필요"
                 : "\n상태: 실행 기록 확인 필요") +
