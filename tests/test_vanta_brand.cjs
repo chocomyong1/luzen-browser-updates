@@ -31,7 +31,7 @@ assert.match(updates, /"LuzenBrowserPortable", "ManagedInstall"/);
 assert.match(updates, /"https:\/\/raw\.githubusercontent\.com\/chocomyong1\/luzen-browser-updates\/main\/latest\.json"/);
 // Keep the source version, Windows artifact name and release packaging
 // aligned without hardcoding a specific patch number in this test.
-const version = updates.match(/CurrentVersion = "(\\d+\\.\\d+\\.\\d+)"/)?.[1];
+const version = updates.match(/CurrentVersion = "([0-9]+[.][0-9]+[.][0-9]+)"/)?.[1];
 assert(version, 'An explicit three-part app version is required');
 assert(workflow.includes(`$version = '${version}'`));
 assert.match(workflow, /Copy-Item -Path 'existing-release\/Published\/Assets\/\*'/);
