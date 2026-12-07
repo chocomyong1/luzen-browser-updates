@@ -141,14 +141,12 @@ internal sealed partial class AutomationForm
         {
             if (!_config.ConnectionOutageAlertSent)
                 NotifyAutomationIssue(category, details);
-            // A transient login redirect must not restart A/B/C before
-            // attempting first-party session recovery. CAPTCHA/2FA requires
-            // a person, not a restart loop.
-            if (_system == "B" && kind == "login" &&
-                category == "사이트 로그인 복구 대기" &&
-                _failedConnectionRecoveryProbes == 6 &&
-                _autoLogin?.HasAttemptedRecoveryHomepage == true &&
-                _autoLogin.RequiresManualVerification == false)
+            // Login failure is NOT a crashed browser. Never stop A/C and
+            // restart the whole program merely because B needs sign-in.
+            // A future browser-hang diagnostic may explicitly use this
+            // event after verifying an actual dead WebView2 process.
+            if (_system == "B" && kind == "browser-hang" &&
+                _failedConnectionRecoveryProbes >= 6)
                 PersistentLoginRecoveryFailed?.Invoke();
         }
     }
@@ -209,7 +207,13 @@ internal sealed partial class AutomationForm
             $"\n서버: {SafeTelegramIssueText(job.Server, 36)}" +
             (ListingIdentity.HasNumber(job.ListingNumber) ? $"\n등록번호: {job.ListingNumber}" : "");
         bool connection = IsTransientConnectionIssue(category);
+        string diagnostic = connection && _system == "B"
+            ? "\n로그인 진단: " + SafeTelegramIssueText(
+                _autoLogin?.LastRecoveryDiagnostic ?? "로그인 브라우저 초기화 전", 90) +
+              "\n독립 IP: " + (DualSystemNetwork.IsRouteVerified("B") ? "검증됨" : "미확인")
+            : "";
         string message = $"⚠️ Luzen · {_system}\n문제: {ShortTelegramIssue(category)}" + listing +
+            $"\n버전: {AppUpdateService.CurrentVersion}" + diagnostic +
             (connection
                 ? "\n상태: 복구 확인 2회 이상 실패 · 자동등록 대기" +
                   "\n제출: 없음 · 2분마다 자동 재확인" +

@@ -738,7 +738,11 @@ internal sealed partial class AutomationForm
                 if (!correctPage)
                 {
                     verifiedReads = 0;
-                    if (++wrongPageReads >= 2) return OwnedListPageReadiness.Redirected;
+                    if (++wrongPageReads >= 2)
+                        // A temporarily replaced SPA/document is not proof
+                        // of logout. Only an actual login form (above) proves
+                        // an authentication redirect.
+                        return OwnedListPageReadiness.NotRendered;
                     continue;
                 }
                 wrongPageReads = 0;

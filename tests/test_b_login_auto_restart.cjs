@@ -12,17 +12,15 @@ const boot = src('MainForm.WindowsStartup.cs');
 const split = src('MainForm.SplitView.cs');
 const host = src('MainForm.cs');
 
-// ONLY the lower screenshot alert: B login readback failed two times.
-// Not the upper alert (site submission result requires review).
+// Ordinary B login rejection must not trigger a full A/B/C process restart.
+// The dormant restart helper remains for a verified browser-hang incident.
 const event = alert.split('private void ConnectionRecoveryProbeFailed(')[1]
   .split('private void NotifyAutomationIssue(')[0];
 assert.match(event, /_schedulerRunning && _failedConnectionRecoveryProbes >= 2/);
 assert.match(event, /NotifyAutomationIssue\(category, details\)/);
-assert.match(event, /_system == "B" && kind == "login"/);
-assert.match(event, /category == "사이트 로그인 복구 대기"/);
-assert.match(event, /_failedConnectionRecoveryProbes == 6/);
-assert.match(event, /_autoLogin\?\.HasAttemptedRecoveryHomepage == true/);
-assert.match(event, /_autoLogin\.RequiresManualVerification == false/);
+assert.doesNotMatch(event, /kind == "login"[\s\S]*?PersistentLoginRecoveryFailed\?\.Invoke\(\)/);
+assert.match(event, /kind == "browser-hang"/);
+assert.match(event, /_failedConnectionRecoveryProbes >= 6/);
 assert.match(event, /PersistentLoginRecoveryFailed\?\.Invoke\(\)/);
 assert.doesNotMatch(event, /제출 결과 확인 필요|사이트 재제출 보류/);
 assert.match(host, /InitializeRecoveryRestart\(\)/);
@@ -73,4 +71,4 @@ assert.match(restart, /bReady = await EnsureBReadyAsync\(silentStartup: true\)/)
 assert.match(restart, /else ScheduleBootBRetry\(\)/);
 assert.match(boot, /if \(IsRecoveryResumeTarget\("B"\)\)/);
 assert.match(split, /IsRecoveryResumeTarget\("B"\)/);
-console.log('PASS bottom B login alert only -> bounded, safe process restart; review held; running targets resumed');
+console.log('PASS B login failures never restart A/B/C; restart helper remains gated for browser-hang only');

@@ -160,6 +160,8 @@ internal sealed class ItemManiaAutoLogin : IDisposable
     private DateTime _lastRecoveryHomepageUtc = DateTime.MinValue;
     public bool HasAttemptedRecoveryHomepage { get; private set; }
     public bool RequiresManualVerification { get; private set; }
+    // Safe, non-credential-bearing diagnostic emitted on connection incidents.
+    public string LastRecoveryDiagnostic { get; private set; } = "자동 로그인 검사 전";
     private int _accountRevision = ItemManiaAccountStore.Revision;
     private bool _checking;
     private bool _disposed;
@@ -188,6 +190,7 @@ internal sealed class ItemManiaAutoLogin : IDisposable
         RequiresManualVerification = false;
         HasAttemptedRecoveryHomepage = false;
         _lastRecoveryHomepageUtc = DateTime.MinValue;
+        LastRecoveryDiagnostic = "로그인된 관리목록 확인";
     }
 
     public void ObserveOwnedListLoginRedirect()
@@ -233,13 +236,23 @@ internal sealed class ItemManiaAutoLogin : IDisposable
             _lastAttemptUtc = DateTime.MinValue;
             _lastOpenLoginUtc = DateTime.MinValue;
             RequiresManualVerification = false;
+            LastRecoveryDiagnostic = "저장된 계정 설정 갱신됨";
         }
         if (RequiresManualVerification) return;
         if (DateTime.UtcNow - _lastAttemptUtc < TimeSpan.FromMinutes(10)) return;
         var account = ItemManiaAccountStore.Load(_system);
-        if (!account.IsConfigured || !account.AutoLoginEnabled) return;
+        if (!account.IsConfigured || !account.AutoLoginEnabled)
+        {
+            LastRecoveryDiagnostic = "아이템매니아 계정·자동 로그인 설정 필요";
+            return;
+        }
         var password = PasswordVault.Unprotect(account.PasswordProtected);
-        if (password.Length == 0) { _notify?.Invoke("저장된 아이템매니아 비밀번호를 복호화할 수 없습니다. 계정을 다시 설정하세요."); return; }
+        if (password.Length == 0)
+        {
+            LastRecoveryDiagnostic = "저장된 비밀번호 복호화 실패";
+            _notify?.Invoke("저장된 아이템매니아 비밀번호를 복호화할 수 없습니다. 계정을 다시 설정하세요.");
+            return;
+        }
         _checking = true;
         try
         {
@@ -311,6 +324,7 @@ internal sealed class ItemManiaAutoLogin : IDisposable
             var result = JsonSerializer.Deserialize<string>(response) ?? "";
             if (result == "submitted")
             {
+                LastRecoveryDiagnostic = "공식 로그인폼 제출 · 관리목록 인증 확인 대기";
                 RequiresManualVerification = false;
                 _lastAttemptUtc = DateTime.UtcNow;
                 _lastLoginNavigationUtc = DateTime.UtcNow;
@@ -318,18 +332,27 @@ internal sealed class ItemManiaAutoLogin : IDisposable
             }
             else if (result == "needs-verification")
             {
+                LastRecoveryDiagnostic = "사이트 추가 인증 필요";
                 RequiresManualVerification = true;
                 _lastAttemptUtc = DateTime.UtcNow;
                 _notify?.Invoke("아이템매니아 추가 인증이 필요합니다. 자동 작업을 진행할 수 없습니다.");
             }
-            else if (result == "no-login-form" && DateTime.UtcNow - _lastOpenLoginUtc > TimeSpan.FromMinutes(2))
+            else if (result == "no-login-form")
             {
-                await OpenLoginLinkFromHomepageAsync();
+                // A normal homepage navigation is NOT proof that the
+                // user has signed out. Never click the login link from
+                // the background navigation watcher automatically.
+                LastRecoveryDiagnostic = "현재 화면에 로그인폼 없음";
+            }
+            else if (result is "untrusted-origin")
+            {
+                LastRecoveryDiagnostic = "공식 로그인 출처 확인 실패";
             }
         }
         catch (Exception ex)
         {
             // Navigation can interrupt script execution. Never print scripts/credentials.
+            LastRecoveryDiagnostic = "로그인 화면 검사 오류: " + ex.GetType().Name;
             if (!_disposed) _notify?.Invoke("자동 로그인 페이지 확인 중 오류: " + ex.GetType().Name);
         }
         finally { _checking = false; }
@@ -338,10 +361,10 @@ internal sealed class ItemManiaAutoLogin : IDisposable
     private async Task OpenLoginLinkFromHomepageAsync()
     {
         if (!ItemManiaAccountStore.IsOfficialSite(_view.Source)) return;
-        // Only on the front page. Clicking an arbitrary Login-labelled link from a listing
-        // or checkout page could disrupt the user's own work.
-        string path = _view.Source!.AbsolutePath.Trim('/').ToLowerInvariant();
-        if (path.Length > 0 && path != "index.html" && path != "main" && path != "main/index.html") return;
+        // Called only from explicit recovery after a verified OWN-list login
+        // redirect. The official homepage may redirect to /main/main.html or
+        // another first-party landing path; require the visible LOGIN label
+        // rather than guessing a login URL. Never called on routine browsing.
         const string findLogin = """
             (() => {
               if (document.querySelector('a[href*="logout"], button[onclick*="logout"]')) return 'already-signed-in';
@@ -363,12 +386,18 @@ internal sealed class ItemManiaAutoLogin : IDisposable
             })()
             """;
         string answer = await _view.CoreWebView2.ExecuteScriptAsync(findLogin);
-        if (JsonSerializer.Deserialize<string>(answer) == "opened-login")
+        string outcome = JsonSerializer.Deserialize<string>(answer) ?? "unknown";
+        if (outcome == "opened-login")
         {
+            LastRecoveryDiagnostic = "공식 로그인 링크 열림 · 입력폼 대기";
             _lastOpenLoginUtc = DateTime.UtcNow;
             _lastLoginNavigationUtc = DateTime.UtcNow;
             _notify?.Invoke("백그라운드에서 아이템매니아 로그인 절차를 진행 중입니다.");
         }
+        else if (outcome == "already-signed-in")
+            LastRecoveryDiagnostic = "공식 홈페이지에는 로그인 상태로 표시 · 관리목록 재확인 필요";
+        else if (outcome == "not-found")
+            LastRecoveryDiagnostic = "공식 홈페이지 로그인 링크 탐색 실패";
     }
 
     // Recovery from a proven OWN-list login redirect. Navigate ONLY to
@@ -382,6 +411,7 @@ internal sealed class ItemManiaAutoLogin : IDisposable
         var account = ItemManiaAccountStore.Load(_system);
         if (!account.IsConfigured || !account.AutoLoginEnabled)
         {
+            LastRecoveryDiagnostic = "자동 로그인 계정 미설정 또는 비활성화";
             _notify?.Invoke($"{_system} 사이트 재로그인: 아이템매니아 계정·자동 로그인 설정이 필요합니다.");
             return false;
         }
@@ -411,13 +441,21 @@ internal sealed class ItemManiaAutoLogin : IDisposable
         {
             _view.CoreWebView2.Navigate("https://www.itemmania.com/");
             if (!await arrived.Task.WaitAsync(TimeSpan.FromSeconds(15), token))
+            {
+                LastRecoveryDiagnostic = "아이템매니아 공식 홈페이지 이동 실패";
                 return false;
+            }
         }
         finally { _view.NavigationCompleted -= complete; }
 
         await Task.Delay(700, token);
         ObserveOwnedListLoginRedirect();
         await TryLoginAsync();
+        await WaitForLoginNavigationAsync(token);
+        // This is the sole path authorized to click a visible official
+        // login link. A root/home redirect no longer causes an unsolicited
+        // login click during ordinary navigation or session recovery.
+        await OpenLoginLinkFromHomepageAsync();
         await WaitForLoginNavigationAsync(token);
         await Task.Delay(800, token);
         await TryLoginAsync();
