@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.63",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.63/LuzenBrowser_22.3.63_BinaryUpdate.zip",
-  "sha256": "1b75f43a9e688bbbbb6155cc810d3ff5f924d0e3a0b5ab4e60bd0183e60a8e09",
+  "version": "22.3.64",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.64/LuzenBrowser_22.3.64_BinaryUpdate.zip",
+  "sha256": "081cb7350a2260f5d12d253c8aa051f94642be64d3236d18c2f84b5abf0f0386",
   "format": "binary",
-  "releaseNotes": "B 로그인 폼이 공식 사이트 내부 프레임에 있어도 찾아 재로그인을 시도합니다. 관리목록에서 로그인 화면으로 이동하면 공식 홈페이지의 로그인 링크를 통해 복구하며, 단순 2회 실패로 A/B/C를 즉시 재시작하지 않습니다. 인증 실패 또는 추가 인증 시 무리하게 제출하지 않습니다."
+  "releaseNotes": "B 시스템 로그인 복구 개선: 일반 홈페이지 이동 중 로그인 링크 오클릭 방지, 실제 로그인 만료 판정 후에만 공식 로그인 경로 시도, 잠깐 표시된 다른 화면의 로그인 실패 오판 방지. B 로그인 지연만으로 A/B/C 전체 재시작하지 않음. 텔레그램 오류에는 설치 버전·로그인 진단·IP 검사 상태 표시."
 }
