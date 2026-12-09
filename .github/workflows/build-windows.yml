@@ -35,7 +35,9 @@ jobs:
       - name: Verify actual Chromium keyboard events and title protection offline
         run: node tests/test_native_keyboard_price_browser.cjs
   windows-binary:
-    needs: browser-input
+    # Build and publish independently of Playwright's large Linux dependency
+    # download. The Windows job still runs all registration/price safety tests.
+    # The separate browser test remains mandatory for PR review.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
