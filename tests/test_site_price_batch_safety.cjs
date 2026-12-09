@@ -52,7 +52,7 @@ assert.match(submit, /job\.RequiresReview = true/);
 assert.match(models, /public string PendingSitePriceTarget/);
 assert.match(editor, /TryPlanAutomaticPriceApply\(activePriceTargets, price\.ToString\(\)/);
 assert.match(editor, /pendingForJob: job => pendingByJob\[job\]/);
-assert.match(editor, /Action afterSubmission = \(\) =>\s*\{\s*ApplyBatchUndoChange\(change\)/);
+assert.match(editor, /Action afterSubmission = \(\) => ApplyBatchUndoChange\(change\)/);
 assert.match(editor, /_deferredExecutingJobEdits\.Add\(afterSubmission\)/);
 assert.doesNotMatch(editor, /Text = "다음 순번에 예약"|MessageBoxButtons\.YesNoCancel/);
 assert.match(editor, /MessageBoxButtons\.YesNo/);
