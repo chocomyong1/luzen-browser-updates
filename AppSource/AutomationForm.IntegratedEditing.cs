@@ -20,6 +20,53 @@ internal sealed partial class AutomationForm
     // browser profile or config. All changes go back to the owning system.
     internal IReadOnlyList<ListingJob> IntegratedEditJobs => _jobs.ToList();
 
+    // The integrated grid includes SELL posts, unverified rows and uncertain
+    // prior submissions. They may be saved locally but may not issue a site
+    // price request without the regular owned BUY-list identity checks.
+    internal bool IsIntegratedSitePriceEligible(ListingJob job)
+    {
+        string account = ItemManiaAccountStore.Load(_system).UserId;
+        return _jobs.Contains(job) &&
+            IsRegisteredOwnedBuyPriceTarget(job) && !job.RequiresReview &&
+            !string.IsNullOrWhiteSpace(account) &&
+            string.Equals(job.SiteId, account, StringComparison.OrdinalIgnoreCase) &&
+            !job.LastStatus.Contains("결과 확인 필요", StringComparison.Ordinal) &&
+            !job.LastStatus.Contains("제출 중", StringComparison.Ordinal) &&
+            !_jobs.Any(other => !ReferenceEquals(other, job) &&
+                string.Equals(other.SiteId, job.SiteId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(other.ListingNumber, job.ListingNumber, StringComparison.Ordinal));
+    }
+
+    // Every selected row may store a local price. Only safe confirmed BUY posts
+    // receive an automatic site-price target. Uncertain checkpoints are retained.
+    private bool TryPlanIntegratedPriceApply(IReadOnlyList<ListingJob> items,
+        string value, out Dictionary<ListingJob, string> pendingByJob, out string problem)
+    {
+        pendingByJob = new Dictionary<ListingJob, string>();
+        problem = "";
+        if (!TrySitePrice(value, out long requested) || requested % 10 != 0)
+        {
+            problem = "가격은 1,000원 이상, 10원 단위로 입력하세요.";
+            return false;
+        }
+        if (items.Count == 0 || items.Distinct().Count() != items.Count ||
+            items.Any(job => !_jobs.Contains(job)))
+        {
+            problem = "선택한 물품이 현재 목록에 없습니다.";
+            return false;
+        }
+        foreach (var job in items)
+        {
+            bool changed = !TrySitePrice(job.Price, out long previous) || previous != requested;
+            pendingByJob[job] = !changed ? job.PendingSitePriceTarget :
+                IsUnsubmittedNewListing(job) ? "" :
+                IsIntegratedSitePriceEligible(job) ? requested.ToString() :
+                job.PendingSitePriceTarget;
+        }
+        return true;
+    }
+
+
     internal bool ValidateIntegratedEdit(IReadOnlyList<ListingJob> items,
         IntegratedEditCommand command, out string problem)
     {
@@ -80,7 +127,7 @@ internal sealed partial class AutomationForm
         }
 
         return command.Field != IntegratedEditField.Price ||
-            TryPlanAutomaticPriceApply(items, value, out _, out problem);
+            TryPlanIntegratedPriceApply(items, value, out _, out problem);
     }
 
     private static void WriteIntegratedField(ListingJob item, IntegratedEditCommand command)
@@ -120,7 +167,7 @@ internal sealed partial class AutomationForm
 
         var pendingByJob = new Dictionary<ListingJob, string>();
         if (command.Field == IntegratedEditField.Price &&
-            !TryPlanAutomaticPriceApply(items, command.Value.Trim(), out pendingByJob, out problem))
+            !TryPlanIntegratedPriceApply(items, command.Value.Trim(), out pendingByJob, out problem))
             throw new InvalidOperationException(problem);
 
         var immediate = items.Where(job => !ReferenceEquals(job, _currentlyExecutingJob) &&
@@ -145,7 +192,16 @@ internal sealed partial class AutomationForm
             foreach (var job in deferred)
             {
                 var change = byJob[job];
-                Action afterSubmission = () => ApplyBatchUndoChange(change);
+                Action afterSubmission = () =>
+                {
+                    ApplyBatchUndoChange(change);
+                    // A Save during an in-flight repost is approved only for
+                    // this listing's next normal turn, after that repost settles.
+                    if (command.Field == IntegratedEditField.Price && _schedulerRunning &&
+                        IsIntegratedSitePriceEligible(change.Job) &&
+                        string.Equals(change.Job.PendingSitePriceTarget, change.Job.Price, StringComparison.Ordinal))
+                        change.Job.SchedulerApprovedSitePriceTarget = change.Job.PendingSitePriceTarget;
+                };
                 change.DeferredAction = afterSubmission;
                 _deferredExecutingJobEdits.Add(afterSubmission);
             }
@@ -169,7 +225,7 @@ internal sealed partial class AutomationForm
         RefreshFilteredLists();
         AppendLog($"통합 일괄수정: {_system} {items.Count}건 · {command.Field} · " +
             (command.Field == IntegratedEditField.Price
-                ? "기존 구매글은 로컬 가격 저장(사이트 별도 승인 필요), 신규글은 첫 등록에 적용"
+                ? "확인된 본인 구매글은 안전한 사이트 순차 반영, 그 외 글은 로컬 가격만 변경"
                 : "로컬 설정 저장") +
             (deferred.Count > 0 ? $" · 실행 중 {deferred.Count}건 사이트 작업 종료 후 적용" : ""));
         var receipt = RememberBatchUndo(command.Field.ToString(), undoChanges);

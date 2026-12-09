@@ -500,16 +500,16 @@ internal sealed partial class MainForm
         var note = new Label
         {
             Left = 23, Top = 160, Width = 489, Height = 69,
-            Text = "기존 본인 구매글은 [저장]을 누르면 A→B→C 순서로 사이트 가격을 반영합니다.\n" +
-                   "신규글은 첫 등록 가격으로 저장하고, 사이트 실패 시 다음 글은 제출하지 않습니다.",
+            Text = "[저장] 한 번으로 로컬 가격을 변경하며 검증된 본인 구매글만 A→B→C 순서로 사이트에 반영합니다.\n" +
+                   "판매글·확인 대기 글은 로컬만 저장하고 사이트에는 제출하지 않습니다.",
             ForeColor = UiTheme.Muted
         };
         fieldInput.SelectedIndexChanged += (_, _) =>
         {
             var field = fields[fieldInput.SelectedIndex].Field;
             note.Text = field == IntegratedEditField.Price
-                ? "기존 본인 구매글은 [저장]을 누르면 A→B→C 순서로 사이트 가격을 반영합니다.\n" +
-                  "신규글은 첫 등록 가격으로 저장하고, 사이트 실패 시 다음 글은 제출하지 않습니다."
+                ? "[저장] 한 번으로 로컬 가격을 변경하며 검증된 본인 구매글만 A→B→C 순서로 사이트에 반영합니다.\n" +
+                  "판매글·확인 대기 글은 로컬만 저장하고 사이트에는 제출하지 않습니다."
                 : "선택한 물품의 로컬 설정만 변경합니다. 사이트에 즉시 제출하지 않습니다.\n" +
                   "자동등록 진행 중인 물품은 현재 작업 완료 후 적용합니다.";
             valueInput.PlaceholderText = field switch
@@ -540,15 +540,15 @@ internal sealed partial class MainForm
             {
                 if (group.Form.ValidateIntegratedEdit(group.Jobs, command, out var problem)) continue;
                 MessageBox.Show(dialog, $"{group.System} 시스템: {problem}\n어느 시스템에도 변경하지 않았습니다.",
-                    "일괄수정 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "수정값 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            if (MessageBox.Show(dialog,
-                $"{counts}에 '{fields[fieldInput.SelectedIndex].Label}'을(를) 적용할까요?\n\n" +
-                (field == IntegratedEditField.Price
-                    ? "기존 구매글은 저장 직후 A→B→C 순서로 사이트 가격 수정을 시도합니다. 각 글의 실제 가격 확인 후 다음으로 진행하며 실패하면 중단합니다."
-                    : "사이트의 기존 게시글은 즉시 바꾸지 않습니다. 로컬 목록만 변경합니다.") +
-                "\n\nA/B/C의 작업 순번과 시간당 제한은 그대로 유지됩니다.",
+            // Save itself authorizes price changes: do not ask twice.
+            // Non-price edits retain their standard explicit confirmation.
+            if (field != IntegratedEditField.Price && MessageBox.Show(dialog,
+                $"{counts}에 '{fields[fieldInput.SelectedIndex].Label}'을(를) 적용할까요?\\n\\n" +
+                "사이트의 기존 게시글은 즉시 바꾸지 않습니다. 로컬 목록만 변경합니다." +
+                "\\n\\nA/B/C의 작업 순번과 시간당 제한은 그대로 유지됩니다.",
                 "통합 일괄수정", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             var saved = new List<string>();

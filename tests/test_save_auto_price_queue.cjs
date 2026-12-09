@@ -18,6 +18,8 @@ assert.match(orchestrator, /Select\(item => item\.System\)[\s\S]*?OrderBy\(side 
 assert.match(orchestrator, /var result = await IntegratedOwner\(system\)\.ApplySavedPricesSequentialAsync\(/);
 assert.match(orchestrator, /if \(!result\.Succeeded\)[\s\S]*?break;/);
 assert.match(orchestrator, /targets\.GroupBy\(IntegratedPriceKey\)/);
+assert.match(orchestrator, /IsIntegratedSitePriceEligible\(row\.Job\)/);
+assert.match(orchestrator, /siteExcluded = rows\.Count - targets\.Count/);
 assert.match(bulk, /Row\("개당 가격 \(원\)", priceBox, async \(\) =>/);
 assert.match(bulk, /window\.Close\(\);\s*await ApplySavedPricesSequentialAsync\(activePriceTargets\)/);
 assert.match(bulk, /Text = labelText == "개당 가격 \(원\)" \? "저장" : "적용"/);

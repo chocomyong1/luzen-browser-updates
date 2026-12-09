@@ -42,6 +42,8 @@ internal sealed partial class MainForm
         var targets = new List<IntegratedPriceRequest>();
         foreach (var row in rows)
         {
+            // SELL/review-pending rows are local edits only: never queue a POST.
+            if (!IntegratedOwner(row.System).IsIntegratedSitePriceEligible(row.Job)) continue;
             if (row.Job.ListingNumber is not { Length: 16 }) continue;
             string key = IntegratedPriceKey(row.Job.SiteId ?? "", row.Job.ListingNumber);
             string target = row.Job.PendingSitePriceTarget ?? "";
@@ -55,7 +57,9 @@ internal sealed partial class MainForm
                 !string.Equals(inFlight.TargetPrice, newlySavedPrice, StringComparison.Ordinal))
                 target = newlySavedPrice;
 
-            if (string.IsNullOrWhiteSpace(target)) continue;
+            if (string.IsNullOrWhiteSpace(target) ||
+                (!string.Equals(target, row.Job.Price, StringComparison.Ordinal) &&
+                 !_integratedPriceInFlight.ContainsKey(key))) continue;
             targets.Add(new IntegratedPriceRequest(row.System, row.Job, target));
         }
 
@@ -63,7 +67,7 @@ internal sealed partial class MainForm
         {
             _status.Text = _integratedPriceQueueRunning
                 ? $"  가격 순차 반영 진행 중 · 추가할 새 변경 없음 · 대기 {_integratedPricePending.Count}건 · 중복 제출 없음"
-                : "  저장 완료 · 사이트에 반영할 새 가격 변경이 없습니다.";
+                : $"  가격 저장 완료 · 사이트 자동 반영 대상 0건 · 로컬 저장/미반영 {rows.Count}건";
             return;
         }
 
@@ -77,6 +81,7 @@ internal sealed partial class MainForm
             return;
         }
 
+        int siteExcluded = rows.Count - targets.Count;
         int added = 0, same = 0;
         foreach (var request in targets)
         {
@@ -168,8 +173,8 @@ internal sealed partial class MainForm
             if (_integratedPriceStopRequested && failure.Length == 0)
                 failure = "남은 가격 반영 중지 요청 · 미처리 글은 사이트에 제출하지 않았습니다.";
             _status.Text = failure.Length == 0
-                ? $"  가격 저장 완료 · 사이트 확인 {verified}건 · 다음 자동등록 순번 예약 {deferred}건 · 대기 0건"
-                : $"  순차 가격 반영 중단 · {verified}/{requested}건 사이트 확인 · {failure}";
+                ? $"  가격 저장 완료 · 사이트 확인 {verified}건 · 다음 자동등록 순번 예약 {deferred}건 · 로컬 저장/미반영 {siteExcluded}건"
+                : $"  순차 가격 반영 중단 · {verified}/{requested}건 사이트 확인 · 로컬 저장/미반영 {siteExcluded}건 · {failure}";
         }
         catch (Exception ex)
         {
