@@ -33,7 +33,7 @@ assert.match(site, /_config\.Save\(\);[\s\S]*?_activeSitePriceJob = null;/);
 assert.match(scheduler, /string submittedTarget = job\.PendingSitePriceTarget;/);
 assert.match(scheduler, /if \(string\.Equals\(job\.PendingSitePriceTarget, submittedTarget, StringComparison\.Ordinal\)\)\s*\{\s*job\.PendingSitePriceTarget = "";/);
 assert.match(scheduler, /reserved != local/);
-assert.match(panel, /기존 구매글은 저장 직후 A→B→C 순서로 사이트 가격 수정을 시도합니다/);
+assert.match(panel, /검증된 본인 구매글만 A→B→C 순서로 사이트에 반영합니다/);
 
 // Immediate stop cannot terminate an unverified submission; updates wait for
 // all systems to be idle and save the pending jobs outside the install root.
