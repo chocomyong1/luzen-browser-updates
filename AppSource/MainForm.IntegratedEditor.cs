@@ -546,9 +546,9 @@ internal sealed partial class MainForm
             // Save itself authorizes price changes: do not ask twice.
             // Non-price edits retain their standard explicit confirmation.
             if (field != IntegratedEditField.Price && MessageBox.Show(dialog,
-                $"{counts}에 '{fields[fieldInput.SelectedIndex].Label}'을(를) 적용할까요?\\n\\n" +
+                $"{counts}에 '{fields[fieldInput.SelectedIndex].Label}'을(를) 적용할까요?\n\n" +
                 "사이트의 기존 게시글은 즉시 바꾸지 않습니다. 로컬 목록만 변경합니다." +
-                "\\n\\nA/B/C의 작업 순번과 시간당 제한은 그대로 유지됩니다.",
+                "\n\nA/B/C의 작업 순번과 시간당 제한은 그대로 유지됩니다.",
                 "통합 일괄수정", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             var saved = new List<string>();

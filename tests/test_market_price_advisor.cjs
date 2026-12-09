@@ -47,7 +47,7 @@ assert.match(view, /choice\.Job\.Price != choice\.OriginalPrice/);
 assert.match(view, /group\.Form\.ValidateIntegratedEdit/);
 assert.match(view, /group\.Form\.ApplyIntegratedEdit/);
 assert.doesNotMatch(view, /ApplySitePriceAsync\(|ExecuteScriptAsync\(|WebView2|new HttpClient/);
-assert.match(edits, /TryPlanAutomaticPriceApply\(items, command\.Value\.Trim\(\)/);
+assert.match(edits, /TryPlanIntegratedPriceApply\(items, command\.Value\.Trim\(\)/);
 assert.match(schedule, /if \(!string\.IsNullOrWhiteSpace\(job\.PendingSitePriceTarget\)\)/);
 assert.match(workflow, /dotnet run --project tests\/MarketAdvisorTests\/MarketAdvisorTests\.csproj/);
 console.log('PASS market recommendation guards, exact per-listing opt-in, next-turn-only price scheduling');

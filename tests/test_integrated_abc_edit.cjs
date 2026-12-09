@@ -59,7 +59,7 @@ assert.match(edits, /command\.Field == IntegratedEditField\.Title/);
 assert.match(edits, /items\.Any\(item => ListingIdentity\.HasNumber\(item\.ListingNumber\)\)/);
 assert.match(edits, /pendingByJob\[job\]/);
 assert.doesNotMatch(panel, /var reserve = new CheckBox/);
-assert.match(edits, /Action afterSubmission = \(\) => ApplyBatchUndoChange\(change\)/);
+assert.match(edits, /Action afterSubmission = \(\) =>\s*\{\s*ApplyBatchUndoChange\(change\)/);
 assert.match(edits, /_deferredExecutingJobEdits\.Add\(afterSubmission\)/);
 assert.match(edits, /_config\.Save\(\)/);
 assert.doesNotMatch(edits, /ExecuteStepAsync|CoreWebView2\.Navigate|InspectOwnedListRepostAsync\(.*true/);

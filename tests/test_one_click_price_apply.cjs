@@ -49,9 +49,9 @@ assert.match(bulk, /TryPlanAutomaticPriceApply\(activePriceTargets, price\.ToStr
 assert.match(bulk, /pendingForJob: job => pendingByJob\[job\]/);
 assert.match(bulk, /pendingForJob\?\.Invoke\(item\)/);
 assert.doesNotMatch(bulk, /siteChoice|siteApply|MessageBoxButtons\.YesNoCancel/);
-assert.match(abc, /TryPlanAutomaticPriceApply\(items, value, out _, out problem\)/);
+assert.match(abc, /TryPlanIntegratedPriceApply\(items, value, out _, out problem\)/);
 assert.match(abc, /command\.Field == IntegratedEditField\.Price\s*\? pendingByJob\[job\]/);
-assert.match(abc, /Action afterSubmission = \(\) => ApplyBatchUndoChange\(change\)/);
+assert.match(abc, /Action afterSubmission = \(\) =>\s*\{\s*ApplyBatchUndoChange\(change\)/);
 assert.doesNotMatch(abcDialog, /var reserve = new CheckBox|reserveSite/);
 
 // The old scheduler remains guarded and cannot submit prices; explicit

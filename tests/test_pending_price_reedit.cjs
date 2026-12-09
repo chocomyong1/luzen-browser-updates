@@ -19,7 +19,7 @@ assert.match(integrated, /command\.Field == IntegratedEditField\.Price &&\s*\(_a
 assert.match(integrated, /_busy && _currentlyExecutingJob is null && !editingPendingPrices/);
 assert.match(integrated, /\(_sitePriceBatchRunning && !editingPendingPrices\)/);
 assert.match(integrated, /ReferenceEquals\(job, _activeSitePriceJob\)/);
-assert.match(integrated, /Action afterSubmission = \(\) => ApplyBatchUndoChange\(change\)/);
+assert.match(integrated, /Action afterSubmission = \(\) =>\s*\{\s*ApplyBatchUndoChange\(change\)/);
 assert.match(integrated, /_deferredExecutingJobEdits\.Add\(afterSubmission\)/);
 assert.match(integrated, /_config\.Save\(\)/);
 
