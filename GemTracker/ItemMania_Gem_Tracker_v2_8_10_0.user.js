@@ -368,7 +368,8 @@
             x.server+' · '+group.badge+(rows.length>1?' · 글 '+rows.length+'건 통합':'')].join('\n');
           const validation={type:'competitor_price_drop',level:group.level,price:Math.round(group.price),
             oldPrice:Math.round(Math.max(...prior)),sourceLabel:'지정 배지',competitorDropKey:hash(base),
-            posts:rows.map(p=>({server:p.server,registrationNumber:p.registrationNumber,qty:p.alertQty}))};
+            posts:rows.map(p=>({server:p.server,registrationNumber:p.registrationNumber,qty:p.alertQty,
+            observedBasis:buyThresholdFor(p).value}))};
           if(await routeCompetitorPriceDrop(message,base,validation,x)){
             changed.push({level:group.level,badge:group.badge,posts:rows.length});
             for(const p of rows)suppress.add(p.key+'|'+Math.round(group.price)+'|'+serverKey(p.server));
@@ -385,7 +386,10 @@
         '제목: '+titleOnly(group.items[0]?.title||'미확인').slice(0,105)
       ];
       if(settings.telegramEnabled&&settings.telegramToken&&settings.telegramChatId){
-        try{await queuePriceNotification(lines.join('\n'),'badge:'+group.level+'|'+group.old+'|'+group.price+'|'+hash(titlePattern(group.items[0]))+'|'+group.items.map(x=>x.registrationNumber||x.id).sort().join(','));changed.push({level:group.level,badge:group.badge,posts:group.items.length});
+        try{await queuePriceNotification(lines.join('\n'),'badge:'+group.level+'|'+group.old+'|'+group.price+'|'+hash(titlePattern(group.items[0]))+'|'+group.items.map(x=>x.registrationNumber||x.id).sort().join(','),
+          {type:'watched_price_rise',level:group.level,price:group.price,
+           posts:group.items.map(x=>({server:x.server,registrationNumber:x.registrationNumber,
+             qty:x.alertQty,observedBasis:buyThresholdFor(x).value}))});changed.push({level:group.level,badge:group.badge,posts:group.items.length});
           for(const x of group.items)suppress.add(x.key+'|'+Math.round(group.price)+'|'+serverKey(x.server));}
         catch(e){console.warn('[IM EASY] 경쟁 배지 변동 알림 실패',e.message);}
       }
@@ -428,7 +432,8 @@
         const event=base+':'+rows.map(p=>p.registrationNumber).sort().join(',');
         const validation={type:'competitor_price_drop',level:g.level,price:g.price,oldPrice:g.old,
           sourceLabel:'일반 경쟁자',competitorDropKey:hash(base),generalDropReceiptKey:receiptKey,
-          posts:rows.map(p=>({server:p.server,registrationNumber:p.registrationNumber,qty:p.alertQty}))};
+          posts:rows.map(p=>({server:p.server,registrationNumber:p.registrationNumber,qty:p.alertQty,
+             observedBasis:buyThresholdFor(p).value}))};
         if(await routeCompetitorPriceDrop(message,event,validation,x)){
           queued++;
           appendEvidence({type:'general_competitor_drop',level:g.level,old:g.old,newPrice:g.price,servers,posts:rows.length});
@@ -2142,7 +2147,7 @@
     for(const row of rows){
       const m=row?.validation;
       if(m?.type!=='buy_bundle')continue;
-      for(const post of m.posts||[]){
+      for(const post of (m.posts|| (m.post?[m.post]:[]))){
         const key=buyPostReceiptKey(post,m.level,m.price);
         if(key)stored[key]=at;
       }
@@ -3909,7 +3914,7 @@
     const events=new Map(readDeliveredVantaBuyAlerts().map(a=>[a.id,a]));
     for(const row of rows){
       const m=row?.validation;
-      if(!['buy_bundle','buy_single'].includes(m?.type))continue;
+      if(!['buy_bundle','buy_single','watched_price_rise','competitor_price_drop','watched_relist_drop'].includes(m?.type))continue;
       const level=String(m.level||''),price=Math.round(Number(m.price));
       if(!['8','9','10'].includes(level)||!Number.isSafeInteger(price)||price<1000||price%10!==0)continue;
       for(const post of m.posts||[]){
@@ -4460,7 +4465,7 @@ for(const [k,v] of b.searchParams){
       const validation={type:'watched_relist_drop',level:x.key,price:p.price,oldPrice:p.oldPrice,
         sourceLabel:'지정 배지 재등록',competitorDropKey:hash(p.key),
         badge:p.badge,post:{registrationNumber:x.registrationNumber,server:x.server,
-          badge:x.badge,qty:x.alertQty}};
+          badge:x.badge,qty:x.alertQty,observedBasis:buyThresholdFor(x).value}};
       if(await routeCompetitorPriceDrop(message,p.key,validation,x)){
         queued++;
         for(const id of p.ids)suppressedIds.add(id);
