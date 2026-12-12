@@ -20,6 +20,11 @@ on:
 permissions:
   contents: write
 
+# Cancel superseded builds so old versions cannot overwrite the newest feed.
+concurrency:
+  group: vanta-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   browser-input:
     runs-on: ubuntu-latest
@@ -123,6 +128,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'VANTA market analysis bridge isolation test failed' }
           node tests/test_market_price_advisor.cjs
           if ($LASTEXITCODE -ne 0) { throw 'VANTA market price recommendation approval safety test failed' }
+          node tests/test_market_alert_auto_match.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Telegram alert price auto-match wiring failed' }
           node tests/test_listing_grid_sort.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Server and numeric-price header sort test failed' }
           node tests/test_site_request_trace_safety.cjs
@@ -233,7 +240,7 @@ jobs:
       - name: Package binary-only update
         shell: pwsh
         run: |
-          $version = '22.3.66'
+          $version = '22.3.67'
           Copy-Item GemTracker/ItemMania_Gem_Tracker_v2_8_10_0.user.js Published/
           Compress-Archive -Path 'Published' -DestinationPath "LuzenBrowser_${version}_BinaryUpdate.zip" -CompressionLevel Optimal
           $digest = (Get-FileHash -Path "LuzenBrowser_${version}_BinaryUpdate.zip" -Algorithm SHA256).Hash
@@ -241,8 +248,8 @@ jobs:
       - name: Keep build artifact private
         uses: actions/upload-artifact@v4
         with:
-          name: vanta-windows-v22.3.66
-          path: LuzenBrowser_22.3.66_BinaryUpdate.zip
+          name: vanta-windows-v22.3.67
+          path: LuzenBrowser_22.3.67_BinaryUpdate.zip
           if-no-files-found: error
           retention-days: 7
       - name: Publish verified binary to existing automatic update channel
@@ -250,7 +257,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '22.3.66'
+          $version = '22.3.67'
           $fileName = "LuzenBrowser_${version}_BinaryUpdate.zip"
           $releaseDir = "releases/v${version}"
           New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
@@ -262,7 +269,7 @@ jobs:
             packageUrl = "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/$releaseDir/$fileName"
             sha256 = $digest
             format = 'binary'
-            releaseNotes = 'A/B/C 통합 가격 일괄수정 확인창 제거: 선택한 글은 로컬 가격 저장, 등록번호가 확인된 본인 구매글만 사이트 순차 반영. 판매글·확인 대기 글은 사이트 미반영 건수 표시. 중복제출·확인대기 보호 유지.'
+            releaseNotes = 'Gem Tracker 2.8.10.1 신규 구매가 텔레그램 전송 완료 알림의 서버·레벨·금액을 VANTA 자동 가격 맞춤 기준으로 사용합니다. 최고가 95,000원은 추천 표시용으로만 유지하고, 68,100원 알림은 68,100원으로 반영합니다. A/B/C의 등록번호 검증·제출 간격·확인 대기 보호 유지.'
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path latest.json -Encoding utf8
           git config user.name 'luzen-auto-release'

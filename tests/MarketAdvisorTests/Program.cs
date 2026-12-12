@@ -57,7 +57,8 @@ if (!MarketPriceAdvisor.IsAutoMatchListingNumber("2026112200123456") ||
     MarketPriceAdvisor.IsAutoMatchListingNumber("202611220012345x"))
     throw new Exception("Automatic matching requires a 16-digit registration number.");
 
-if (!MarketPriceAdvisor.CanMatchPrice(24000, 24100, "9") ||
+if (!MarketPriceAdvisor.CanMatchPrice(68000, 68100, "10") ||
+    !MarketPriceAdvisor.CanMatchPrice(24000, 24100, "9") ||
     !MarketPriceAdvisor.CanMatchPrice(24000, 24500, "9") ||
     MarketPriceAdvisor.CanMatchPrice(24000, 24000, "9") ||
     MarketPriceAdvisor.CanMatchPrice(24000, 24090, "9") ||
