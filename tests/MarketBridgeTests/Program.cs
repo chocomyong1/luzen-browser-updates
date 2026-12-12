@@ -63,6 +63,13 @@ string payload = JsonSerializer.Serialize(new
             competitorHighest = 97000, competitorListingNumber = "2026112200123456", median = 93000,
             normalMax = 96000, myPrice = 94000, distinct = 12, total = 19,
             highCount = 1, basis = "자동" }
+    },
+    priceAlerts = new[]
+    {
+        new { id = "alert68100", server = "카마인", level = "10",
+            price = 68100, ownPrice = 68000,
+            listingNumber = "2026112200199999",
+            sentAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }
     }
 });
 
@@ -87,6 +94,10 @@ if (await SendAsync(payload.Replace("\"level\":\"10\"", "\"level\":\"42\""), sec
     throw new Exception("Invalid gem level was not rejected.");
 if (await SendAsync(payload.Replace("\"competitorHighest\":97000", "\"competitorHighest\":98000"), secret) != HttpStatusCode.UnprocessableEntity)
     throw new Exception("Competitor highest must not exceed the verified market highest.");
+if (await SendAsync(payload.Replace("\"price\":68100", "\"price\":67900"), secret) != HttpStatusCode.UnprocessableEntity)
+    throw new Exception("A BUY alert below own price must never authorize auto-match.");
+if (await SendAsync(payload.Replace("\"listingNumber\":\"2026112200199999\"", "\"listingNumber\":\"invalid\""), secret) != HttpStatusCode.UnprocessableEntity)
+    throw new Exception("Unverified alert registration number must be rejected.");
 
 if (await SendAsync(payload, pairedToken) != HttpStatusCode.NoContent)
     throw new Exception("Verified local market observation was not accepted.");
@@ -95,5 +106,9 @@ if (actual.Rows.Count != 1 || actual.Rows[0].Server != "카마인" ||
     actual.Rows[0].Highest != 97000 || actual.Rows[0].CompetitorHighest != 97000 ||
     actual.Rows[0].MyPrice != 94000 || actual.Rows[0].CompetitorListingNumber != "2026112200123456")
     throw new Exception("Aggregated market fields changed in transit.");
+if (actual.PriceAlerts.Count != 1 || actual.PriceAlerts[0].Price != 68100 ||
+    actual.PriceAlerts[0].OwnPrice != 68000 ||
+    actual.PriceAlerts[0].ListingNumber != "2026112200199999")
+    throw new Exception("68,100 won delivered alert was lost amid 97,000 won market-high observation.");
 
 Console.WriteLine("PASS VANTA automatic loopback-only pairing, CORS rejection, and read-only authenticated market payload");
