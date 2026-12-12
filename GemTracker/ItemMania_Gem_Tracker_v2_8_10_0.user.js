@@ -2,6 +2,8 @@
 // @name         ItemMania Gem Tracker EASY v2 (8/9/10 Sell + Buy)
 // @namespace    openai.itemmania.gemtracker.easy
 // @version      2.8.10.1
+// @updateURL    https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/GemTracker/ItemMania_Gem_Tracker_v2_8_10_0.user.js
+// @downloadURL  https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/GemTracker/ItemMania_Gem_Tracker_v2_8_10_0.user.js
 // @description  v2.8.9.9 9겁9작10개 레벨/수량 혼동 방지 · 묶음 오알림 대기 폐기 · 기존 기능 유지
 // @match        https://www.itemmania.com/buy/*
 // @match        https://www.itemmania.com/sell/*
