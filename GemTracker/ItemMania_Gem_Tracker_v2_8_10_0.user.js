@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ItemMania Gem Tracker EASY v2 (8/9/10 Sell + Buy)
 // @namespace    openai.itemmania.gemtracker.easy
-// @version      2.8.10.0
+// @version      2.8.10.1
 // @description  v2.8.9.9 9겁9작10개 레벨/수량 혼동 방지 · 묶음 오알림 대기 폐기 · 기존 기능 유지
 // @match        https://www.itemmania.com/buy/*
 // @match        https://www.itemmania.com/sell/*
@@ -23,7 +23,7 @@
   // @match 제약이 있어도 런타임에서 한 번 더 검사한다.
   const p = location.pathname.toLowerCase().replace(/\/+$/, '');
   if (!/^\/(?:buy|sell)\/(?:list(?:[_-](?:search|result|item|goods|searchresult))?|search[_-](?:list|result)|goods[_-]list)\.(?:html?|asp|php)$/.test(p)) return;
-  const VERSION = '2.8.9.9';
+  const VERSION = '2.8.10.1';
   const PREFIX = 'im_gem_easy2_';
   const LEVELS = [['8','8레벨 (겁화·작열)'], ['9','9레벨 (겁화·작열)'], ['10','10레벨 (겁화·작열)']];
   // 2026-11-21 전달받은 최신 등록번호 224개. 기존 목록은 병합하지 않는다.
@@ -3390,6 +3390,9 @@
           latest.nextDue=Object.keys(latest.items).length?sentAt+5000:0;
           latest.claim=null;put(PRICE_DIGEST_KEY,latest);
           runtime.telegramStatus='✅ 텔레그램 메시지 '+receipt.message_id+' · 알림 '+picked.length+'건 전송 확인';
+          // Telegram succeeded: relay its verified BUY alert prices, not a market max.
+          try {recordDeliveredVantaBuyAlerts(picked,sentAt);sendMarketToVanta(runtime.market);}
+          catch(e){console.warn('[IM EASY] VANTA 가격 알림 전달 실패',safeError(e.message));}
         }catch(e){
           const latest=readDigest();
           if(latest.claim?.id===claim.id){
@@ -3452,6 +3455,7 @@
       :'single:buy:'+String(x.registrationNumber||x.id||hash(x.title))+'|'+Math.round(x.unitPrice);
     const validation=side==='buy'?{type:'buy_single',level:x.key,price:x.unitPrice,title:x.title,
       posts:[{server:x.server,qty:x.alertQty,registrationNumber:x.registrationNumber||'',
+        observedBasis:buyThresholdFor(x).value,observedAt:Date.now(),
         badge:badgeCanonical(x.badge||''),watchedGroup:watchBadgeKey(x.badge||'')}]}:
       {type:'sell_single',level:x.key,price:x.unitPrice,title:x.title,
         priceProofVerified:x.verified===true,priceSource:x.source||'',
@@ -3894,6 +3898,33 @@
   }
   // Read-only bridge: sends only aggregate market prices to VANTA on this PC.
   // No listing IDs, account identifiers, Telegram credentials, or alerts cross it.
+  // Only Telegram-confirmed BUY alert prices may drive VANTA auto-match.
+  const VANTA_ALERTS_KEY='vanta_confirmed_buy_alerts_v1',VANTA_ALERT_TTL=30*60*1000;
+  function readDeliveredVantaBuyAlerts(){
+    const now=Date.now(),stored=get(VANTA_ALERTS_KEY,[]);
+    return (Array.isArray(stored)?stored:[])
+      .filter(a=>a&&a.sentAt>now-VANTA_ALERT_TTL&&a.sentAt<=now+15000).slice(-100);
+  }
+  function recordDeliveredVantaBuyAlerts(rows,sentAt){
+    const events=new Map(readDeliveredVantaBuyAlerts().map(a=>[a.id,a]));
+    for(const row of rows){
+      const m=row?.validation;
+      if(!['buy_bundle','buy_single'].includes(m?.type))continue;
+      const level=String(m.level||''),price=Math.round(Number(m.price));
+      if(!['8','9','10'].includes(level)||!Number.isSafeInteger(price)||price<1000||price%10!==0)continue;
+      for(const post of m.posts||[]){
+        const listingNumber=String(post.registrationNumber||'').trim();
+        const ownPrice=Math.round(Number(post.observedBasis));
+        const server=canonicalServer(post.server||'');
+        if(!/^[0-9]{16}$/.test(listingNumber)||settings.myBuyIds.includes(listingNumber)||
+          !server||server==='서버 미확인'||!Number.isSafeInteger(ownPrice)||
+          ownPrice<1000||price<=ownPrice)continue;
+        const id='alert'+hash(m.type+'|'+server+'|'+level+'|'+price+'|'+listingNumber);
+        events.set(id,{id,server,level,price,ownPrice,listingNumber,sentAt});
+      }
+    }
+    put(VANTA_ALERTS_KEY,[...events.values()].sort((a,b)=>a.sentAt-b.sentAt).slice(-100));
+  }
   const VANTA_BRIDGE_TOKEN_KEY='vanta_bridge_token_v1';
   const VANTA_BRIDGE_URL='http://127.0.0.1:47831/market';
   const VANTA_PAIR_URL='http://127.0.0.1:47831/pair';
@@ -3942,7 +3973,8 @@
       basis:String(x.basis||'').slice(0,40)
     }));
     const report={schema:1,observedAt:snapshot.updatedAt,
-      eligiblePosts:Number(snapshot.eligiblePosts)||0,ownPosts:Number(snapshot.ownPosts)||0,rows};
+      eligiblePosts:Number(snapshot.eligiblePosts)||0,ownPosts:Number(snapshot.ownPosts)||0,
+      rows,priceAlerts:readDeliveredVantaBuyAlerts()};
     try{
       GM_xmlhttpRequest({method:'POST',url:VANTA_BRIDGE_URL,
         headers:{'Content-Type':'application/json','X-Vanta-Token':token},
