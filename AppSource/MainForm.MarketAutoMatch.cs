@@ -69,7 +69,7 @@ internal sealed partial class MainForm
                         .Where(job => AutomationForm.IsMarketPriceMatchTarget(job, row))
                         .Select(job => (System: system, Owner: owner, Job: job));
                 }).ToList();
-                if (candidates.Count == 0 || (round is null && !CheckMarketMatchLimit(key, reserve: false)))
+                if (candidates.Count == 0 || (round is null && !CheckMarketMatchLimit(key, alert.Id, reserve: false)))
                     continue;
                 if (round is null)
                 {
@@ -103,7 +103,7 @@ internal sealed partial class MainForm
                         throw new InvalidOperationException("서버·레벨별 자동 가격 맞춤 작업이 종료됐습니다.");
                     if (!round.Started)
                     {
-                        if (!CheckMarketMatchLimit(key, reserve: true))
+                        if (!CheckMarketMatchLimit(key, alert.Id, reserve: true))
                             throw new InvalidOperationException("서버·레벨별 자동 가격 맞춤 한도에 도달했습니다.");
                         round.Started = true;
                     }
@@ -118,7 +118,10 @@ internal sealed partial class MainForm
         finally { _marketMatchRunning = false; }
     }
 
-    private static bool CheckMarketMatchLimit(string key, bool reserve)
+    // Idempotence is per delivered alert, not per 10-minute server price:
+    // a NEW 68,100 alert must not be hidden by an earlier 95,000 observation.
+    // HourlyServerQuota/CanRunNow still own the actual site submission rate.
+    private static bool CheckMarketMatchLimit(string key, string alertId, bool reserve)
     {
         string path = Path.Combine(Settings.UserDirectory, "vanta-market-match-attempts.json");
         DateTime now = DateTime.UtcNow;
@@ -126,15 +129,13 @@ internal sealed partial class MainForm
             ? JsonSerializer.Deserialize<Dictionary<string, List<DateTime>>>(File.ReadAllText(path))
                 ?? throw new InvalidDataException("자동 가격 맞춤 기록을 읽을 수 없습니다.")
             : new Dictionary<string, List<DateTime>>(StringComparer.Ordinal);
-        var recent = attempts.GetValueOrDefault(key)?
-            .Where(time => time > now.AddHours(-1)).ToList() ?? [];
-        if (recent.Count >= 3 || recent.Any(time => time > now.AddMinutes(-10))) return false;
-
+        string receiptKey = key + "|alert|" + alertId;
+        if (attempts.TryGetValue(receiptKey, out var prior) &&
+            prior.Any(time => time > now.AddDays(-1))) return false;
         if (!reserve) return true;
-        recent.Add(now);
-        attempts[key] = recent;
+        attempts[receiptKey] = [now];
         foreach (string expired in attempts.Where(entry =>
-            entry.Value.All(time => time <= now.AddHours(-1))).Select(entry => entry.Key).ToArray())
+            entry.Value.All(time => time <= now.AddDays(-1))).Select(entry => entry.Key).ToArray())
             attempts.Remove(expired);
         string temporary = path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(attempts));
