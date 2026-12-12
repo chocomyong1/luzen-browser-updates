@@ -38,7 +38,10 @@ internal sealed partial class MainForm
         _marketMatchRunning = true;
         try
         {
-            foreach (var alert in snapshot.PriceAlerts.OrderBy(x => x.SentAt))
+            foreach (var alert in snapshot.PriceAlerts
+                .GroupBy(x => x.Server.Trim() + "|" + x.Level, StringComparer.Ordinal)
+                .Select(group => group.OrderByDescending(x => x.SentAt).First())
+                .OrderByDescending(x => x.SentAt))
             {
                 if (!_autoMatchMarketPrices || _marketSnapshot != snapshot) break;
                 if (!IsCurrentDeliveredAlert(snapshot, alert)) continue;
