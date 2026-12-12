@@ -22,6 +22,20 @@ internal sealed class MarketBridgeSnapshot
     public int EligiblePosts { get; set; }
     public int OwnPosts { get; set; }
     public List<MarketBridgeRow> Rows { get; set; } = new();
+    // Telegram-confirmed per-post alerts. Historic market highs do not
+    // authorize automatic site price changes.
+    public List<MarketPriceAlert> PriceAlerts { get; set; } = new();
+}
+
+internal sealed class MarketPriceAlert
+{
+    public string Id { get; set; } = "";
+    public string Server { get; set; } = "";
+    public string Level { get; set; } = "";
+    public long Price { get; set; }
+    public long OwnPrice { get; set; }
+    public string ListingNumber { get; set; } = "";
+    public long SentAt { get; set; }
 }
 
 internal sealed class MarketBridgeRow
@@ -200,6 +214,7 @@ internal sealed class MarketBridgeServer : IDisposable
     private static bool ValidSnapshot(MarketBridgeSnapshot? snapshot)
     {
         if (snapshot is null || snapshot.Schema != 1 || snapshot.Rows is null ||
+            snapshot.PriceAlerts is null || snapshot.PriceAlerts.Count > 100 ||
             snapshot.Rows.Count > 300 || snapshot.EligiblePosts is < 0 or > 100000 ||
             snapshot.OwnPosts is < 0 or > 100000) return false;
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -220,6 +235,21 @@ internal sealed class MarketBridgeServer : IDisposable
                 row.MyPrice is < 0 or > 1_000_000_000 ||
                 row.Distinct is < 0 or > 100000 || row.Total is < 0 or > 100000 ||
                 row.HighCount is < 0 or > 100000 || row.Basis is null || row.Basis.Length > 40) return false;
+        }
+        // A displayed "highest" (e.g. 95,000) is NOT an alert price
+        // (e.g. 68,100). Enforce fresh source event + exact competitor ID.
+        foreach (var alert in snapshot.PriceAlerts)
+        {
+            if (alert is null || alert.Id is null || alert.Id.Length is < 1 or > 96 ||
+                !alert.Id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ||
+                string.IsNullOrWhiteSpace(alert.Server) || alert.Server.Length > 40 ||
+                alert.Level is not ("8" or "9" or "10") ||
+                alert.Price is < 1000 or > 1_000_000_000 || alert.Price % 10 != 0 ||
+                alert.OwnPrice is < 1000 or > 1_000_000_000 || alert.Price <= alert.OwnPrice ||
+                alert.ListingNumber is not { Length: 16 } ||
+                alert.ListingNumber.Any(c => c is < '0' or > '9') ||
+                alert.SentAt < now - 30 * 60_000 || alert.SentAt > now + 15_000)
+                return false;
         }
         return true;
     }
