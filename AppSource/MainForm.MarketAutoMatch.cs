@@ -6,7 +6,26 @@ internal sealed partial class MainForm
 {
     private static readonly string[] MarketSystems = ["A", "B", "C"];
     private CheckBox? _marketAutoMatchToggle;
-    private bool _autoMatchMarketPrices;
+    // The user requested price matching whenever a confirmed BUY alert arrives.
+    // Persist the toggle so restarting VANTA does not silently turn it off.
+    private bool _autoMatchMarketPrices = LoadAutoMatchPreference();
+    private static string AutoMatchPreferencePath =>
+        Path.Combine(Settings.UserDirectory, "vanta-market-auto-match.json");
+    private static bool LoadAutoMatchPreference()
+    {
+        try
+        {
+            if (File.Exists(AutoMatchPreferencePath))
+                return JsonSerializer.Deserialize<bool>(File.ReadAllText(AutoMatchPreferencePath));
+        }
+        catch { /* Invalid preferences do not prevent startup. */ }
+        return true; // Explicit opt-in workflow requested by this VANTA user.
+    }
+    private static void SaveAutoMatchPreference(bool enabled)
+    {
+        Directory.CreateDirectory(Settings.UserDirectory);
+        File.WriteAllText(AutoMatchPreferencePath, JsonSerializer.Serialize(enabled));
+    }
     private bool _marketMatchRunning;
     private readonly Dictionary<string, MarketMatchRound> _marketMatchRounds = new(StringComparer.Ordinal);
 
