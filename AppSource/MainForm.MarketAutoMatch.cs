@@ -13,21 +13,23 @@ internal sealed partial class MainForm
     private sealed class MarketMatchRound
     {
         public required long TargetPrice { get; init; }
+        public required string AlertId { get; init; }
         public required DateTime ExpiresUtc { get; init; }
         public required HashSet<(string System, string JobId)> Remaining { get; init; }
         public bool Started { get; set; }
     }
     private readonly Dictionary<string, DateTime> _marketLastListingAttemptUtc = new(StringComparer.Ordinal);
 
-    private bool IsCurrentCompetitor(MarketBridgeSnapshot snapshot, MarketBridgeRow row)
+    // Price matching is event-driven: only actually DELIVERED BUY alerts
+    // enter this path. 95,000 highest is display-only; 68,100 alert => 68,100.
+    private bool IsCurrentDeliveredAlert(MarketBridgeSnapshot snapshot, MarketPriceAlert alert)
     {
-        long age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - snapshot.ObservedAt;
-        if (age is < -15000 or > 120000 || row.CompetitorHighest <= 0) return false;
-        if (string.IsNullOrEmpty(row.CompetitorListingNumber))
-            return MarketPriceAdvisor.CanUseTrackerCompetitor(row, snapshot.OwnPosts);
-        return MarketPriceAdvisor.IsAutoMatchListingNumber(row.CompetitorListingNumber) &&
-            !MarketSystems.SelectMany(system => IntegratedOwner(system).IntegratedEditJobs)
-                .Any(job => job.ListingNumber == row.CompetitorListingNumber);
+        long age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - alert.SentAt;
+        if (age is < -15000 or > 30 * 60_000 ||
+            !MarketPriceAdvisor.IsAutoMatchListingNumber(alert.ListingNumber) ||
+            alert.Price <= alert.OwnPrice) return false;
+        return !MarketSystems.SelectMany(system => IntegratedOwner(system).IntegratedEditJobs)
+            .Any(job => job.ListingNumber == alert.ListingNumber);
     }
 
     private async Task MatchMarketPricesAsync(MarketBridgeSnapshot snapshot, AutomationForm? availableOwner = null)
@@ -36,19 +38,27 @@ internal sealed partial class MainForm
         _marketMatchRunning = true;
         try
         {
-            foreach (var row in snapshot.Rows)
+            foreach (var alert in snapshot.PriceAlerts.OrderBy(x => x.SentAt))
             {
                 if (!_autoMatchMarketPrices || _marketSnapshot != snapshot) break;
-                if (!IsCurrentCompetitor(snapshot, row)) continue;
+                if (!IsCurrentDeliveredAlert(snapshot, alert)) continue;
+                // Reuse the existing exact-ID, BUY, server/level checks without
+                // propagating the market-highest competitor value.
+                var row = new MarketBridgeRow
+                {
+                    Server = alert.Server, Level = alert.Level,
+                    CompetitorHighest = alert.Price,
+                    CompetitorListingNumber = alert.ListingNumber
+                };
                 DateTime now = DateTime.UtcNow;
                 string key = row.Server.Trim() + "|" + row.Level;
                 if (_marketMatchRounds.TryGetValue(key, out var round) &&
-                    (round.TargetPrice != row.CompetitorHighest || round.ExpiresUtc <= now || round.Remaining.Count == 0))
+                    (round.TargetPrice != alert.Price || round.AlertId != alert.Id || round.ExpiresUtc <= now))
                 {
                     _marketMatchRounds.Remove(key);
                     round = null;
                 }
-
+                if (round is not null && round.Remaining.Count == 0) continue;
                 var candidates = MarketSystems.SelectMany(system =>
                 {
                     var owner = IntegratedOwner(system);
@@ -56,20 +66,18 @@ internal sealed partial class MainForm
                         .Where(job => AutomationForm.IsMarketPriceMatchTarget(job, row))
                         .Select(job => (System: system, Owner: owner, Job: job));
                 }).ToList();
-
                 if (candidates.Count == 0 || (round is null && !CheckMarketMatchLimit(key, reserve: false)))
                     continue;
                 if (round is null)
                 {
                     round = new MarketMatchRound
                     {
-                        TargetPrice = row.CompetitorHighest,
+                        TargetPrice = alert.Price, AlertId = alert.Id,
                         ExpiresUtc = now.AddMinutes(30),
                         Remaining = candidates.Select(x => (x.System, x.Job.Id)).ToHashSet()
                     };
                     _marketMatchRounds[key] = round;
                 }
-
                 var candidate = candidates
                     .Where(x => (availableOwner is null || x.Owner == availableOwner) &&
                         round.Remaining.Contains((x.System, x.Job.Id)) &&
@@ -82,12 +90,12 @@ internal sealed partial class MainForm
                 {
                     var latest = _marketSnapshot;
                     if (!_autoMatchMarketPrices || IsDisposed || Disposing || latest is null ||
-                        !latest.Rows.Any(current =>
-                            current.Server == row.Server && current.Level == row.Level &&
-                            current.CompetitorListingNumber == row.CompetitorListingNumber &&
-                            current.CompetitorHighest == row.CompetitorHighest &&
-                            IsCurrentCompetitor(latest, current)))
-                        throw new InvalidOperationException("자동 가격 맞춤이 꺼졌거나 최신 경쟁가가 변경되었습니다.");
+                        !latest.PriceAlerts.Any(current =>
+                            current.Id == alert.Id && current.Server == alert.Server &&
+                            current.Level == alert.Level && current.Price == alert.Price &&
+                            current.ListingNumber == alert.ListingNumber &&
+                            IsCurrentDeliveredAlert(latest, current)))
+                        throw new InvalidOperationException("자동 가격 맞춤이 꺼졌거나 구매가 알림이 만료되었습니다.");
                     if (round.ExpiresUtc <= DateTime.UtcNow || _marketMatchRounds.GetValueOrDefault(key) != round)
                         throw new InvalidOperationException("서버·레벨별 자동 가격 맞춤 작업이 종료됐습니다.");
                     if (!round.Started)
@@ -102,7 +110,7 @@ internal sealed partial class MainForm
         }
         catch (Exception ex)
         {
-            _status.Text = "  자동 가격 맞춤 중단 · " + ex.Message;
+            _status.Text = "  알림 기준 자동 가격 맞춤 보류 · " + ex.Message;
         }
         finally { _marketMatchRunning = false; }
     }
