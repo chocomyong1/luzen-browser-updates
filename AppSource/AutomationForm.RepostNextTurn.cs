@@ -24,6 +24,8 @@ internal sealed partial class AutomationForm
         job.RequiresReview = true;
         job.NextDueUtc = DateTime.MaxValue;
         job.LastStatus = "재등록 결과 미확정 · 조회만 재확인 대기";
+        if (_schedulerRunning && _nextPendingReviewUtc == DateTime.MaxValue)
+            _nextPendingReviewUtc = DateTime.UtcNow.AddMinutes(1);
         AppendLog($"재등록 미확정 · 같은 등록번호 재제출 금지: {job.Server} · {job.ListingNumber} · " +
             "등록시간 변경 또는 사이트 성공 응답 확인 전에는 다시 누르지 않습니다.");
         return true;
