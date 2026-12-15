@@ -54,7 +54,7 @@ assert.doesNotMatch(cooldownRecovery, /PauseScheduler\(/);
 const uncertainSubmissionRecovery = automation.split('catch (Exception ex) when (submitted && _repostServerCooldownRejected)')[1]
   ?.split('catch (Exception ex)')[1]?.split('finally')[0] || '';
 assert.doesNotMatch(uncertainSubmissionRecovery, /PauseScheduler\(/);
-assert.match(uncertainSubmissionRecovery, /MoveUncertainRepostToNextTurn\(job\)/);
+assert.match(uncertainSubmissionRecovery, /HoldUnverifiedRepostForReadback\(job\)/);
 assert.match(uncertainSubmissionRecovery, /job\.RequiresReview = true/);
 assert.match(uncertainSubmissionRecovery, /submitted \? DateTime\.MaxValue/);
 // A native confirm from the owned list is allowed only in its armed exact-ID
@@ -73,16 +73,20 @@ assert.match(automation, /identityOk = flow\.Operation == "재등록" \?[\s\S]*?
 assert.match(automation, /job\.PendingRepostBeforeStamp = "";[\s\S]*?job\.PendingRepostAttemptUtc = null;/);
 assert.match(myListingsUi, /ReconcilePendingRepostsAsync\(cancellation\.Token\)/);
 // Uncertain items are reconciled in the background, one at a time, using
-// an exact own-list ID binding AND a changed server-side stamp. The method must
-// never assume an old (<2h) pending checkpoint is safe to repost.
+// an exact own-list ID binding AND a changed server-side stamp. An unverified
+// checkpoint is never permission to retry the POST.
 assert.doesNotMatch(automation.slice(automation.indexOf('private async Task SchedulerTickAsync()'),
   automation.indexOf('private async Task<bool> VerifyOwnedListReadableAsync(')),
   /await VerifyOneHeldListingInBackgroundAsync\(candidate\)/);
 const schedulerTick = automation.split('private async Task SchedulerTickAsync()')[1]
   ?.split('private async Task VerifyOneHeldListingInBackgroundAsync')[0] || '';
 assert(schedulerTick.indexOf('await ExecuteJobAsync(job, false)') >= 0);
-assert.doesNotMatch(schedulerTick, /VerifyOneHeldListingInBackgroundAsync|_nextPendingReviewUtc = DateTime\.UtcNow\.AddMinutes\(2\)/,
-  'ordinary repost scheduling must not run a recurring held-item background scan');
+assert.match(schedulerTick, /await VerifyOneHeldListingInBackgroundAsync\(held\)/);
+assert.match(schedulerTick, /_pendingRepostReadbackAttempts\.GetValueOrDefault\(j\.Id\) < 2/);
+assert.match(schedulerTick, /_nextPendingReviewUtc = DateTime\.UtcNow\.AddMinutes\(3\)/);
+assert(schedulerTick.indexOf('await ExecuteJobAsync(job, false)') <
+  schedulerTick.indexOf('await VerifyOneHeldListingInBackgroundAsync(held)'),
+  'safe read-only checks must follow normal eligible submissions');
 assert.match(automation, /if \(_busy \|\| !_schedulerRunning \|\| _myListingsImportRunning \|\| _pendingMyListingsImport\) return/);
 assert.match(automation, /await ReconcilePendingRepostsAsync\(cancellation\.Token, candidate\)/);
 assert.match(automation, /requireRepostButton \? false : null/);
