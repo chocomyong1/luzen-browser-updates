@@ -5,51 +5,42 @@ namespace LuzenBrowserReplica;
 
 internal sealed partial class AutomationForm
 {
-    // A repost updates an already verified 16-digit registration number.
-    // It is NOT safe to treat a NEW listing or a pending PRICE edit the same
-    // way: either one could create a duplicate or change unintended data.
-    private static bool IsRetryableExistingRepostHold(ListingJob job)
-    {
-        if (!job.Enabled || !job.RequiresReview ||
-            (!job.InitialCompleted && !job.ImportedFromSite) ||
-            EffectiveOperation(job) != "재등록" ||
-            !ListingIdentity.HasNumber(job.ListingNumber) ||
-            !MyListingsImport.IsOwnedListUrl(OwnedListUrlFor(job)) ||
-            !string.IsNullOrWhiteSpace(job.PendingSitePriceTarget) ||
-            !string.IsNullOrWhiteSpace(job.PriceEditSiteTitleSnapshot))
-            return false;
+    // A row-scoped click and a free confirmation prompt do not prove the
+    // server accepted this repost. Keep the persisted pre-submit checkpoint
+    // until the SAME owned registration number has a newer site timestamp.
+    private static bool IsPendingRepostReadback(ListingJob job) =>
+        job.Enabled && job.RequiresReview &&
+        EffectiveOperation(job) == "재등록" &&
+        ListingIdentity.HasNumber(job.ListingNumber) &&
+        MyListingsImport.IsOwnedListUrl(OwnedListUrlFor(job)) &&
+        job.PendingRepostAttemptUtc.HasValue &&
+        !string.IsNullOrWhiteSpace(job.PendingRepostBeforeStamp) &&
+        string.IsNullOrWhiteSpace(job.PendingSitePriceTarget) &&
+        string.IsNullOrWhiteSpace(job.PriceEditSiteTitleSnapshot);
 
-        return job.LastStatus is "제출 중: 결과 확인 필요"
-            or "제출 결과 확인 필요"
-            or "중지됨 (사이트 확인 필요)"
-            or "사이트 재등록 시각 재확인 필요";
+    private bool HoldUnverifiedRepostForReadback(ListingJob job)
+    {
+        if (!IsPendingRepostReadback(job)) return false;
+        job.RequiresReview = true;
+        job.NextDueUtc = DateTime.MaxValue;
+        job.LastStatus = "재등록 결과 미확정 · 조회만 재확인 대기";
+        AppendLog($"재등록 미확정 · 같은 등록번호 재제출 금지: {job.Server} · {job.ListingNumber} · " +
+            "등록시간 변경 또는 사이트 성공 응답 확인 전에는 다시 누르지 않습니다.");
+        return true;
     }
 
-    // Never claim that the uncertain POST succeeded. Only release the
-    // legacy indefinite HOLD; the ordinary scheduler must locate the SAME
-    // authenticated owned-list ID again before it may click its repost
-    // control. Missing ID/login/incorrect account still blocks submission.
-    private bool MoveUncertainRepostToNextTurn(ListingJob job, bool startup = false)
+    // v22.3.67 intentionally erased the pre-submit timestamp and scheduled
+    // unknown repost outcomes for another POST. Those legacy records have NO
+    // trustworthy checkpoint left; quarantine them instead of guessing success.
+    private static bool QuarantineLegacyUncertainRepost(ListingJob job)
     {
-        if (!IsRetryableExistingRepostHold(job)) return false;
+        if (job.LastStatus != "재등록 결과 미확정 · 다음 순번 대기" ||
+            EffectiveOperation(job) != "재등록" ||
+            !ListingIdentity.HasNumber(job.ListingNumber)) return false;
 
-        DateTime now = DateTime.UtcNow;
-        DateTime attempt = job.PendingRepostAttemptUtc ?? now;
-        DateTime minNext = now.AddSeconds(Math.Max(60, _config.MinimumServerSeconds));
-        DateTime scheduled = attempt.AddMinutes(Math.Max(1, job.IntervalMinutes));
-
-        job.RequiresReview = false;
-        job.PendingRepostBeforeStamp = "";
-        job.PendingRepostAttemptUtc = null;
-        job.NextDueUtc = scheduled > minNext ? scheduled : minNext;
-        job.LastStatus = "재등록 결과 미확정 · 다음 순번 대기";
-        ClearSubmissionReviewAlert(job);
-        if (!startup)
-        {
-            _config.Jobs = _jobs.ToList();
-            _config.Save();
-            AppendLog($"기존글 보류 대신 다음 재등록 예약: {job.Server} · {job.ListingNumber} · {job.NextDueLocal} · 성공 여부 미확정");
-        }
+        job.RequiresReview = true;
+        job.NextDueUtc = DateTime.MaxValue;
+        job.LastStatus = "이전 버전 재등록 결과 미확정 · 사이트 확인 필요";
         return true;
     }
 }
