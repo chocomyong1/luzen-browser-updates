@@ -29,7 +29,8 @@ assert.match(automation, /ConnectionRecoveryProbeFailed\("B VPN", "B VPN 접속 
 // permanent deleted-listing failure or flood Telegram every 30 minutes.
 assert.match(automation, /catch \(OwnedListCoveragePendingException ex\) when \(!submitted\)/);
 assert.match(automation, /job\.LastStatus = "관리목록에서 미발견 · 30분 후 재확인 \(미제출\)"/);
-assert.match(automation, /if \(!dryRun && !missingOwnedListing && !queuedRepost\) NotifyAutomationIssue/);
+assert.match(automation, /if \(!dryRun && !missingOwnedListing\)/);
+assert.match(automation, /if \(heldRepost\)[\s\S]*?NotifyAutomationIssue\("재등록 결과 미확정 · 자동 재제출 차단"/);
 assert.doesNotMatch(automation, /NotifyAutomationIssue\(missingOwnedListing && !submitted \?/);
 assert.match(automation, /submitted \? "제출 결과 확인 필요" : "등록 작업 오류", ex\.Message, job/);
 const manualMethods = automation.slice(automation.indexOf('private void PauseScheduler()'),
