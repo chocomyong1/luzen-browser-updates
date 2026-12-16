@@ -379,7 +379,7 @@ internal sealed partial class AutomationForm
                 {
                     await Task.Delay(attempt == 0 ? 500 : 900, token);
                     if (_web.CoreWebView2 is null) throw new InvalidOperationException("사이트 연결이 종료됐습니다.");
-                    string raw = await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.ExtractPageScript);
+                    string raw = await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript());
                     page = MyListingsImport.DecodePage(raw);
                     if (page.Listings.Count > 0 || page.IsEmptyList || page.LoginRequired) break;
                 }
@@ -733,7 +733,7 @@ internal sealed partial class AutomationForm
                 await _autoLogin.WaitForLoginNavigationAsync(token);
             try
             {
-                string raw = await _web.CoreWebView2!.ExecuteScriptAsync(MyListingsImport.ExtractPageScript);
+                string raw = await _web.CoreWebView2!.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript());
                 var page = MyListingsImport.DecodePage(raw);
                 bool correctPage = MyListingsImport.IsOwnedListUrl(page.PageUrl) &&
                     MyListingsImport.IsSellListUrl(page.PageUrl) == MyListingsImport.IsSellListUrl(url);
@@ -858,7 +858,7 @@ internal sealed partial class AutomationForm
                         try
                         {
                             string raw = await _web.CoreWebView2.ExecuteScriptAsync(
-                                MyListingsImport.ExtractPageScript);
+                                MyListingsImport.BuildExtractPageScript());
                             actualLogin = MyListingsImport.DecodePage(raw).LoginRequired;
                         }
                         catch (Exception) { /* unknown page remains no-submit */ }
