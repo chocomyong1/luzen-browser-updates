@@ -160,6 +160,18 @@ internal sealed class ItemManiaAutoLogin : IDisposable
     private DateTime _lastRecoveryHomepageUtc = DateTime.MinValue;
     public bool HasAttemptedRecoveryHomepage { get; private set; }
     public bool RequiresManualVerification { get; private set; }
+    // Do not mistake an absent account or a just-opened official login page
+    // for a frozen browser eligible for an automatic application relaunch.
+    public bool HasConfiguredAutoLogin
+    {
+        get
+        {
+            var account = ItemManiaAccountStore.Load(_system);
+            return account.IsConfigured && account.AutoLoginEnabled;
+        }
+    }
+    public bool RecoveryHomepageCoolingDown => HasAttemptedRecoveryHomepage &&
+        DateTime.UtcNow - _lastRecoveryHomepageUtc < TimeSpan.FromMinutes(2);
     // Safe, non-credential-bearing diagnostic emitted on connection incidents.
     public string LastRecoveryDiagnostic { get; private set; } = "자동 로그인 검사 전";
     private int _accountRevision = ItemManiaAccountStore.Revision;
