@@ -143,7 +143,7 @@ internal static class MyListingsImport
     // Do not guess account-private endpoints or ask the user to paste URLs.
     // Keep obsolete paths as read-only compatibility references. New URLs
     // are learned ONLY after the owner verifies a live page with a known ID.
-    public const string MyRoomHome = "https://www.itemmania.net/";
+    public const string MyRoomHome = "https://www.itemmania.com/";
     public const string LegacySellListingsUrl = "https://www.itemmania.com/myroom/sell/sell_regist.html";
     public const string LegacyBuyListingsUrl = "https://www.itemmania.com/myroom/buy/buy_regist.html";
     public static string SellListingsUrl => SiteOwnedRoutes.SellUrl is { Length: > 0 } updated
