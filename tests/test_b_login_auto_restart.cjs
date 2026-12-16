@@ -21,6 +21,9 @@ assert.match(event, /_schedulerRunning && _failedConnectionRecoveryProbes >= 2/)
 assert.match(event, /NotifyAutomationIssue\(category, details\)/);
 assert.match(event, /kind == "login" \|\| kind == "B VPN"/);
 assert.match(event, /verifiedRoute && !manualAuthRequired/);
+assert.match(event, /accountReady && authNavigationSettled/);
+assert.match(event, /_autoLogin\?\.HasConfiguredAutoLogin == true/);
+assert.match(event, /_autoLogin\?\.RecoveryHomepageCoolingDown != true/);
 assert.match(event, /DualSystemNetwork\.IsRouteVerified\("B"\)/);
 assert.match(event, /_autoLogin\?\.RequiresManualVerification == true/);
 assert.match(event, /kind == "browser-hang"/);
