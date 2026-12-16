@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const read=n=>fs.readFileSync(path.join(__dirname,'../AppSource',n),'utf8');
 const login=read('ItemManiaLogin.cs'),auto=read('AutomationForm.cs'),extract=read('MyListingsImport.cs'),alerts=read('AutomationForm.HourlyQuota.cs');
 assert.match(login,/public async Task<bool> RecoverOfficialSessionAsync\(CancellationToken token\)/);
-assert.match(login,/_view\.CoreWebView2\.Navigate\("https:\/\/www\.itemmania\.net\/"\)/);
+assert.match(login,/_view\.CoreWebView2\.Navigate\("https:\/\/www\.itemmania\.com\/"\)/);
 assert.match(login,/const docs=\[document\]/);
 assert.match(login,/frame\.contentDocument/);
 assert.match(login,/officialDoc\(child\)/);

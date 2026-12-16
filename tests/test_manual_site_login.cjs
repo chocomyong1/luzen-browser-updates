@@ -19,7 +19,7 @@ assert.match(login,/originalParent.Controls.Add\(_web\)/);
 assert.match(login,/_web.NavigationCompleted -= navigation/);
 assert.match(login,/SiteLayoutProbe.ReadAsync\(_web\)/);
 assert.match(login,/dialog.ShowDialog\(\)/);
-assert.match(login,/https:\/\/www\.itemmania\.net\//);
+assert.match(login,/https:\/\/www\.itemmania\.com\//);
 assert.match(auth,/if \(ManualSessionControl \|\| _checking/);
 assert.match(form,/!_sitePriceBatchRunning && !_visibleSiteLoginOpen/);
 assert.match(main,/사이트 직접 로그인·마이룸 확인 \(현재 A\/B\/C\)/);
