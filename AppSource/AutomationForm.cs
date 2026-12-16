@@ -400,6 +400,7 @@ internal sealed partial class AutomationForm : Form
             if (!e.IsSuccess || _web.CoreWebView2 is null) return;
             _web.CoreWebView2.WebMessageReceived += OnWebMessage;
             _web.CoreWebView2.ScriptDialogOpening += OnItemManiaScriptDialog;
+            InstallSiteCertificateGuard();
             _autoLogin = new ItemManiaAutoLogin(_web, message => AppendLog(message), _system);
             ItemManiaPopupHandler.InstallSilent(_web, message => AppendLog(message),
                 () => !string.IsNullOrWhiteSpace(_armedSitePriceEditNumber));
@@ -2185,12 +2186,13 @@ internal sealed partial class AutomationForm : Form
 
     private bool IsAllowedCurrentPage()
     {
-        try { return _web.Source is Uri uri && IsAllowedUrl(uri.AbsoluteUri); }
+        try { return !_officialCertificateFailed && _web.Source is Uri uri && IsAllowedUrl(uri.AbsoluteUri); }
         catch { return false; }
     }
 
     private bool IsAllowedUrl(string input)
     {
+        if (_officialCertificateFailed) return false;
         var host = _config.AllowedHost.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(host) || host.Contains('/') || host.Contains(':')) return false;
         return Uri.TryCreate(input, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
