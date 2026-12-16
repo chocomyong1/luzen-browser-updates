@@ -19,6 +19,12 @@ const event = alert.split('private void ConnectionRecoveryProbeFailed(')[1]
 assert.match(event, /_schedulerRunning && _failedConnectionRecoveryProbes >= 2/);
 assert.match(event, /NotifyAutomationIssue\(category, details\)/);
 assert.match(event, /kind == "browser-hang"/);
+assert.match(event, /if \(browserHung\)/);
+assert.doesNotMatch(event, /repeatedOwnListFailure|kind == "login" \|\| kind == "B VPN"/);
+const official = src('MyListingsImport.cs'), auth = src('ItemManiaLogin.cs');
+assert.match(official, /uri\.Host\.Equals\("itemmania\.net"/);
+assert.match(official, /uri\.Host\.Equals\("itemmania\.com"/);
+assert.match(auth, /uri\.Host\.Equals\("itemmania\.net"/);
 assert.doesNotMatch(event, /repeatedOwnListFailure|kind == "login" \|\| kind == "B VPN"/);
 assert.match(event, /if \(browserHung\)/);
 assert.match(event, /_failedConnectionRecoveryProbes >= 6/);
