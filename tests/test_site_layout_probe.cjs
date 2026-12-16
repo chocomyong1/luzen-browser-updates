@@ -40,5 +40,5 @@ assert(!JSON.stringify(a).includes('DO_NOT_LEAK'),'full URL and query secrets mu
 assert.equal(scan('https://www.itemmania.com.evil.test/home'),null,'foreign-domain DOM is never inspected');
 assert.match(nav,/await SiteLayoutProbe\.ReadAsync\(_web\)/);
 assert.match(probe,/계정\/등록번호\/비밀번호 미수집/);
-assert.doesNotMatch(probe,/cookie|localStorage|document\.body\.innerText/i);
+assert.doesNotMatch(js,/cookie|localStorage|document\.body\.innerText/i);
 console.log('PASS sanitized in-profile MyRoom path/login/DOM diagnostics without private tokens or auto submissions');
