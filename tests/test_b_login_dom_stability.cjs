@@ -14,7 +14,7 @@ const readiness = list.split('private async Task<OwnedListPageReadiness> WaitFor
 // evidence twice; wait for the background login navigation to finish.
 assert.match(nav, /await WaitForOwnedListPageReadinessAsync\(url, token\)/);
 assert.match(nav, /readiness == OwnedListPageReadiness\.Ready/);
-assert.match(readiness, /MyListingsImport\.ExtractPageScript/);
+assert.match(readiness, /MyListingsImport\.BuildExtractPageScript\(\)/);
 assert.match(readiness, /page\.Listings\.Count > 0 \|\| page\.IsEmptyList/);
 assert.match(readiness, /\+\+verifiedReads >= 2/);
 assert.match(readiness, /_autoLogin\.WaitForLoginNavigationAsync\(token\)/);
