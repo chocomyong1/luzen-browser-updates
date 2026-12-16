@@ -2236,6 +2236,10 @@ internal sealed partial class AutomationForm : Form
         bool buying = job.OriginalTradeSide == "구매" ||
             (string.IsNullOrWhiteSpace(job.OriginalTradeSide) && job.Operation == "구매등록");
         if (!selling && !buying) return "";
+        // After a redesign, do not keep visiting the job's retired 404
+        // SourceListUrl if a verified live management URL has been captured.
+        string live = SiteOwnedRoutes.Get(selling);
+        if (live.Length > 0) return live;
         if (MyListingsImport.IsOwnedListUrl(job.SourceListUrl) &&
             MyListingsImport.IsSellListUrl(job.SourceListUrl) == selling)
             return job.SourceListUrl.Trim();
@@ -2953,7 +2957,7 @@ internal sealed partial class AutomationForm : Form
         {
             token.ThrowIfCancellationRequested();
             await Task.Delay(attempt == 1 ? 900 : 1200, token);
-            var raw = await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.ExtractPageScript);
+            var raw = await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript());
             var page = MyListingsImport.DecodePage(raw);
             if (page.LoginRequired)
             {
@@ -3685,7 +3689,7 @@ internal sealed partial class AutomationForm : Form
             token.ThrowIfCancellationRequested();
             try
             {
-                string json = await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.ExtractPageScript);
+                string json = await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript());
                 page = MyListingsImport.DecodePage(json);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
