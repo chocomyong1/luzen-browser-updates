@@ -93,8 +93,9 @@ internal sealed partial class AutomationForm
     // checks fail. There is only one active recovery lane per system.
     private string _activeConnectionRecovery = "";
     private int _failedConnectionRecoveryProbes;
-    // The host may safely relaunch VANTA only after repeated B login recovery
-    // failures; a site's ambiguous POST result is never a restart trigger.
+    private readonly LoginRecoveryAttemptTracker _loginRepairFailures = new();
+    // Explicit A/B login failures can request a clean host relaunch.
+    // Generic list/transport failures and ambiguous POST results cannot.
     internal event Action? PersistentLoginRecoveryFailed;
 
     private void BeginConnectionRecovery(string kind)
@@ -102,6 +103,7 @@ internal sealed partial class AutomationForm
         if (_activeConnectionRecovery == kind) return;
         _activeConnectionRecovery = kind;
         _failedConnectionRecoveryProbes = 0;
+        _loginRepairFailures.Reset();
     }
 
     // Start/pause/stop resets probe counters without claiming the website is
@@ -110,6 +112,7 @@ internal sealed partial class AutomationForm
     {
         _activeConnectionRecovery = "";
         _failedConnectionRecoveryProbes = 0;
+        _loginRepairFailures.Reset();
     }
 
     // Only called after an authenticated OWN-list page was verified.
@@ -142,16 +145,31 @@ internal sealed partial class AutomationForm
         {
             if (!_config.ConnectionOutageAlertSent)
                 NotifyAutomationIssue(category, details);
-            // An updated ItemMania management URL or HTML layout is NOT a
-            // crashed browser. Never restart A/B/C because B cannot read the
-            // legacy own-list endpoint or its login redirect.
-            // Only a separately verified WebView2 process hang may relaunch.
-            bool browserHung = _system == "B" && !_siteStructureSuspected &&
-                kind == "browser-hang" &&
+            // Generic connection or list-read failures do not prove authentication failed.
+            // The explicit login-redirect handler separately supplies settled evidence.
+            bool browserHung = (_system is "A" or "B") && !_siteStructureSuspected &&
+                !_officialCertificateFailed && kind == "browser-hang" &&
                 _failedConnectionRecoveryProbes >= 6;
             if (browserHung)
                 PersistentLoginRecoveryFailed?.Invoke();
         }
+    }
+
+    // Called BEFORE a new repair resets the 2-minute homepage cooldown.
+    // The preceding probe must have explicitly reported login required.
+    private void RecordSettledLoginRepairFailure()
+    {
+        if (!_schedulerRunning || _system is not ("A" or "B") ||
+            _siteStructureSuspected || _officialCertificateFailed ||
+            _visibleSiteLoginOpen || _autoLogin is null ||
+            !_autoLogin.HasConfiguredAutoLogin || _autoLogin.RequiresManualVerification ||
+            !_autoLogin.HasAttemptedRecoveryHomepage || _autoLogin.RecoveryHomepageCoolingDown ||
+            (_system == "B" && !DualSystemNetwork.IsRouteVerified("B"))) return;
+        BeginConnectionRecovery("login");
+        if (!_loginRepairFailures.Record(_autoLogin.RecoveryAttemptUtc)) return;
+        AppendLog($"{_system} 공식 로그인 복구 후 인증 재확인 실패 {_loginRepairFailures.Count}회 (미제출)");
+        if (_loginRepairFailures.ShouldRestart)
+            PersistentLoginRecoveryFailed?.Invoke();
     }
 
     // Only actionable failures should be sent. Normal manual pause/stop and
@@ -222,7 +240,7 @@ internal sealed partial class AutomationForm
                   "\n제출: 없음 · 2분마다 자동 재확인" +
                   (_system == "B" && DualSystemNetwork.IsRouteVerified("B") &&
                    _autoLogin?.RequiresManualVerification != true
-                      ? "\n조치: 관리목록 구조 확인 실패 · 프로그램 전체 재시작 없이 조회만 재확인"
+                      ? "\n조치: 실제 로그인 실패 반복 시 안전 재실행 · 관리목록 구조 오류는 조회만 재확인"
                       : "\n조치: 해당 시스템 로그인·VPN 또는 추가 인증 확인")
                 : category == "제출 결과 확인 필요"
                 ? "\n상태: 해당 물품만 재제출 보류 · 사이트 등록 결과 확인 필요"

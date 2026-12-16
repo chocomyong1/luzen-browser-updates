@@ -63,7 +63,7 @@ internal static class Program
         // in a background WebView2 control without displaying a browser tab.
         string? recoverTargets = args.Length == 2 &&
             string.Equals(args[0], "--recovery-resume", StringComparison.OrdinalIgnoreCase) &&
-            RecoveryRelaunch.IsValidTargets(args[1]) && args[1].Contains('B')
+            RecoveryRelaunch.IsValidRecoveryTargets(args[1])
             ? args[1] : null;
         Application.Run(new MainForm(server, displayName, recoverTargets));
     }

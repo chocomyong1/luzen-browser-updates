@@ -135,7 +135,7 @@ internal sealed partial class MainForm
 
     private async Task StartSelectedSystemsAsync(bool silentStartup = false)
     {
-        if (_startingBoth) return;
+        if (_startingBoth || _recoveryRestartRequested) return;
         if (silentStartup && _bootCancelledByUser) return;
         if (!silentStartup)
         {
@@ -180,7 +180,7 @@ internal sealed partial class MainForm
 
     private void PauseSelectedSystems()
     {
-        if (!(_activeSystem == "C" && !_splitActive))
+        if (_recoveryRestartRequested || !(_activeSystem == "C" && !_splitActive))
         {
             _bootCancelledByUser = true;
             CancelBootBRetry();
@@ -197,7 +197,7 @@ internal sealed partial class MainForm
     private void StopSelectedSystems()
     {
         if (_marketAutoMatchToggle is not null) _marketAutoMatchToggle.Checked = false;
-        if (!(_activeSystem == "C" && !_splitActive))
+        if (_recoveryRestartRequested || !(_activeSystem == "C" && !_splitActive))
         {
             _bootCancelledByUser = true;
             CancelBootBRetry();

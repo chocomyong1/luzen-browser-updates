@@ -14,4 +14,4 @@ assert.match(auto,/await _autoLogin\.RecoverOfficialSessionAsync\(loginCheck\.To
 assert.match(auto,/_autoLogin\?\.ConfirmAuthenticatedOwnList\(\)/);
 assert.match(alerts,/kind == "browser-hang"/);
 assert.doesNotMatch(alerts,/repeatedOwnListFailure/);
-console.log('PASS B authentication repair: same-origin framed sign-in, bounded relaunch only on proven browser hang');
+console.log('PASS B authentication repair: same-origin framed sign-in, bounded relaunch on proven browser hang or settled explicit auth rejection');

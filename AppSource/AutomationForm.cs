@@ -470,6 +470,17 @@ internal sealed partial class AutomationForm : Form
     public Task ImportMyRegisteredListingsFromHeaderAsync() => ImportMyRegisteredListingsAsync();
     public void StartAutomationFromHeader() => StartScheduler();
     public void StartAutomationOnBoot() => StartScheduler(silent: true);
+
+    internal void StartAutomationAfterRecovery()
+    {
+        // Gate resumed existing-list jobs on an authenticated read-only probe.
+        // New-list-only configurations retain the ordinary per-job checks.
+        if (_jobs.Any(j => MyListingsImport.IsOwnedListUrl(OwnedListUrlFor(j))))
+        {
+            _loginRecoveryPauseUntilUtc = DateTime.UtcNow.AddSeconds(5);
+        }
+        StartScheduler(silent: true);
+    }
     public void PauseAutomationFromHeader() => PauseScheduler();
     public void StopAutomationFromHeader() => StopScheduler();
     public Task ProbeSelectedRepostFromHeaderAsync() => ProbeSelectedRepostReadOnlyAsync();
@@ -2563,7 +2574,7 @@ internal sealed partial class AutomationForm : Form
 
     private async Task SchedulerTickAsync()
     {
-        if (_busy || !_schedulerRunning) return;
+        if (_busy || !_schedulerRunning || _officialCertificateFailed || _visibleSiteLoginOpen) return;
         if (_myListingsImportRunning || _pendingMyListingsImport) return;
         if (_loginRecoveryPauseUntilUtc != DateTime.MinValue)
         {
@@ -2640,6 +2651,11 @@ internal sealed partial class AutomationForm : Form
             catch (OwnedListLoginPendingException ex) when (_schedulerRunning)
             {
                 AppendLog($"{_system} 로그인 페이지 재확인: {ex.GetType().Name} · 등록 미제출");
+                // Count the PREVIOUS settled attempt, not the just-started one.
+                // Previously starting another recovery reset the cooldown first,
+                // so the failure counter could never advance.
+                RecordSettledLoginRepairFailure();
+                if (!_schedulerRunning) return; // Host has begun a safe restart.
                 if (_autoLogin is not null)
                 {
                     try
@@ -2669,8 +2685,8 @@ internal sealed partial class AutomationForm : Form
                 }
                 if (_schedulerRunning)
                 {
-                    // Do not count a recently opened login page as a failed
-                    // readback. Only later verified failures may restart B.
+                    // Do not count a recently opened login page as a generic outage.
+                    // Settled explicit login failures are counted above.
                     if (_autoLogin?.RecoveryHomepageCoolingDown == true)
                         AppendLog($"{_system} 로그인 화면 전환 안정화 대기 · 추가 제출/프로그램 재시작 없음");
                     else
