@@ -12,16 +12,12 @@ const boot = src('MainForm.WindowsStartup.cs');
 const split = src('MainForm.SplitView.cs');
 const host = src('MainForm.cs');
 
-// Ordinary login redirects do not restart immediately. After two failed
-// read-only checks on B's verified route the safe recovery helper may restart.
-// Manual authentication and unverified VPN routes must remain paused.
+// After the ItemMania redesign, login redirects and inaccessible MyRoom pages
+// must NEVER trigger a whole-process restart. Only a proven WebView2 hang can.
 const event = alert.split('private void ConnectionRecoveryProbeFailed(')[1]
   .split('private void NotifyAutomationIssue(')[0];
 assert.match(event, /_schedulerRunning && _failedConnectionRecoveryProbes >= 2/);
 assert.match(event, /NotifyAutomationIssue\(category, details\)/);
-assert.match(event, /accountReady && authNavigationSettled/);
-assert.match(event, /DualSystemNetwork\.IsRouteVerified\("B"\)/);
-assert.match(event, /_autoLogin\?\.RequiresManualVerification == true/);
 assert.match(event, /kind == "browser-hang"/);
 assert.doesNotMatch(event, /repeatedOwnListFailure|kind == "login" \|\| kind == "B VPN"/);
 assert.match(event, /if \(browserHung\)/);
