@@ -412,7 +412,7 @@ internal sealed partial class AutomationForm : Form
                 if (_web.CoreWebView2 is not null)
                 {
                     _web.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = false;
-                    _web.CoreWebView2.Navigate("https://www.itemmania.com/");
+                    _web.CoreWebView2.Navigate("https://www.itemmania.net/");
                 }
             }
             catch (Exception ex)
@@ -1382,7 +1382,7 @@ internal sealed partial class AutomationForm : Form
     {
         using var dialog = new ItemManiaAccountForm(_system);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (_web.CoreWebView2 is not null) _web.CoreWebView2.Navigate("https://www.itemmania.com/");
+        if (_web.CoreWebView2 is not null) _web.CoreWebView2.Navigate("https://www.itemmania.net/");
         AppendLog("아이템매니아 계정 저장 완료. 백그라운드에서 로그인을 시도합니다.");
     }
 
