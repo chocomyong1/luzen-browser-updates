@@ -1463,7 +1463,8 @@ internal sealed partial class AutomationForm : Form
 
     // Updates must never interrupt an in-flight site action or queued import.
     public bool CanInstallSoftwareUpdate =>
-        !_busy && !_schedulerRunning && !_myListingsImportRunning && !_pendingMyListingsImport && !_sitePriceBatchRunning;
+        !_busy && !_schedulerRunning && !_myListingsImportRunning && !_pendingMyListingsImport &&
+        !_sitePriceBatchRunning && !_visibleSiteLoginOpen;
     // A recovery restart must additionally wait for ALL read-only probes and
     // the final ambiguous-submission readback to finish before process exit.
     internal bool CanSafelyRestartAfterRecovery =>
