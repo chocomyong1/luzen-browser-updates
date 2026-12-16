@@ -13,6 +13,7 @@ assert.match(extract,/hostFrame && !hostFrame\.getClientRects\(\)\.length/);
 assert.match(auto,/await _autoLogin\.RecoverOfficialSessionAsync\(loginCheck\.Token\)/);
 assert.match(auto,/_autoLogin\?\.ConfirmAuthenticatedOwnList\(\)/);
 assert.match(alerts,/kind == "browser-hang"/);
+assert.doesNotMatch(alerts,/repeatedOwnListFailure/);
 assert.match(alerts,/verifiedRoute && !manualAuthRequired/);
 assert.match(alerts,/kind == "login" \|\| kind == "B VPN"/);
 assert.match(alerts,/repeatedOwnListFailure \|\| browserHung/);
