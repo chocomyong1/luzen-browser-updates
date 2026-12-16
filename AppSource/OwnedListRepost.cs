@@ -77,7 +77,8 @@ internal static class OwnedListRepost
       const valid=s=>/^\d{8,20}$/.test(String(s||''));
       const result=(status,message='',stamp='',diagnostic={})=>({status,message,stamp,...diagnostic});
       const official=()=>location.protocol==='https:' &&
-        (location.hostname==='itemmania.com'||location.hostname.endsWith('.itemmania.com'));
+        (location.hostname==='itemmania.com'||location.hostname.endsWith('.itemmania.com')||
+         location.hostname==='itemmania.net'||location.hostname.endsWith('.itemmania.net'));
       const ownList=()=>/^\/myroom\/(sell\/sell_regist|buy\/buy_regist)\.html$/i.test(location.pathname);
       if(!official()||!ownList())return result('error','현재 화면이 내 판매·구매 등록글 목록이 아닙니다');
       if(!valid(arg.number))return result('error','등록번호가 유효하지 않습니다');
