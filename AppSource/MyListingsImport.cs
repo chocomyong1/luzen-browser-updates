@@ -488,10 +488,24 @@ internal static class MyListingsImport
     });
   };
   if(!official(pageUrl))return fail('공식 사이트 화면이 아닙니다.');
+  // Redesigned ItemMania may redirect an expired session to a generic
+  // first-party homepage, not a URL containing "/login". Only a visible
+  // FIRST-PARTY login link, without a visible logout link, is a sign-out hint.
+  // The link is never clicked here; the official login controller owns that.
+  const signedOutHomepage=()=>{
+    if(!/^\/(?:$|main(?:\/|\.|$)|home(?:\/|\.|$)|index(?:\/|\.|$))/i.test(location.pathname))
+      return false;
+    const visible=e=>e.getClientRects().length&&!e.disabled;
+    const controls=[...document.querySelectorAll('a,button')].filter(visible);
+    const label=e=>String(e.textContent||e.value||'').trim().replace(/\s+/g,' ');
+    const login=controls.some(e=>/^(로그인|log\s*in|login|sign\s*in)$/i.test(label(e)));
+    const logout=controls.some(e=>/^(로그아웃|log\s*out|logout|sign\s*out)$/i.test(label(e)));
+    return login&&!logout;
+  };
   if(!ownPath(location.pathname))
     return fail('공식 관리목록 경로가 변경되었거나 다른 화면이 표시됩니다.',
       /\/(?:login|sign-?in|auth)(?:\/|\.|$)|\/member\/(?:login|sign)/i.test(location.pathname) ||
-      hasVisibleLoginForm());
+      hasVisibleLoginForm() || signedOutHomepage());
   const side=/\/buy\//i.test(location.pathname) ? '구매':'판매';
   // MyRoom has several table/card layouts. Headers are often absent even
   // though the values appear in data-* attributes or labelled descendants.
