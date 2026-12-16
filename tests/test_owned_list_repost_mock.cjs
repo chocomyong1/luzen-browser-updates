@@ -66,16 +66,16 @@ function makeRealMarkupRow(number, name, reinsertNumber = number, stamp = '11-16
 
 function evaluate(rows, { number = id, name = title, click = false,
   pathname = '/myroom/buy/buy_regist.html', hostname = 'www.itemmania.com', siteReinsert,
-  minQuantity = '', maxQuantity = '', server = '', tradeSide = '', deleteAction = '' } = {}) {
+  minQuantity = '', maxQuantity = '', server = '', tradeSide = '', deleteAction = '', approvedPaths = [], links = [] } = {}) {
   const document = {
     querySelectorAll: selector => selector === 'tr' ? rows.map(x => x.row) :
-      selector.includes('[data-tid]') ? rows.map(x => x.row) : []
+      selector.includes('[data-tid]') ? rows.map(x => x.row) : selector === 'a[href]' ? links : []
   };
-  const scope = { document, location: { protocol: 'https:', hostname, pathname },
+  const scope = { document, location: { protocol: 'https:', hostname, pathname, href: 'https://' + hostname + pathname }, URL,
     getComputedStyle: () => ({ visibility: 'visible' }) };
   if (siteReinsert) scope.window = { reInsert: siteReinsert };
   const js = embedded.replace('__OWNED_TITLE_IDENTITY__', identityScript)
-    .replace('__APPROVED_MANAGED_PATHS__', '[]')
+    .replace('__APPROVED_MANAGED_PATHS__', JSON.stringify(approvedPaths))
     .replace('__ARG__', JSON.stringify({ number, title: name, click,
       minQuantity, maxQuantity, server, tradeSide, deleteAction }));
   return vm.runInNewContext(js, scope, { timeout: 1000 });
@@ -409,4 +409,35 @@ function evaluate(rows, { number = id, name = title, click = false,
   assert.equal(evaluate(rows, { click: true }).status, 'error');
   assert.deepEqual(rows[0].clicks, []);
   console.log('PASS mismatched reInsert listing ID blocked');
+}
+
+
+// Redesigned first-party registered detail links provide exact row identity;
+// verify relative URLs, wrong IDs, mixed rows and non-list routes without network.
+{
+  const route = '/myroom/buy/registered';
+  function card(hrefs) {
+    const item = makeRow(id, title);
+    item.row.tagName = 'ARTICLE';
+    item.row.getAttribute = () => null;
+    const links = hrefs.map(href => ({
+      tagName: 'A', getAttribute: k => k === 'href' ? href : null,
+      closest: () => item.row, querySelectorAll: () => []
+    }));
+    item.row.querySelectorAll = selector => selector === '*' ? [...links, item.button] :
+      selector.startsWith('button,') ? [item.button] : selector === 'a[href]' ? links : [];
+    return {item, links};
+  }
+  const check = (hrefs, pathname=route, number=id) => {
+    const {item, links} = card(hrefs);
+    const r = evaluate([item], {pathname, approvedPaths:[route,'/myroom/buy'], links, click:true, number});
+    return {status:r.status, clicks:item.clicks};
+  };
+  assert.deepEqual(check([route+'/'+id]), {status:'clicked', clicks:[id]});
+  assert.equal(check([route+'/'+other]).clicks.length,0);
+  assert.equal(check([route+'/'+id,route+'/'+other]).clicks.length,0);
+  assert.equal(check(['/myroom/sell/registered/'+id]).clicks.length,0);
+  assert.equal(check(['https://evil.example'+route+'/'+id]).clicks.length,0);
+  assert.equal(check([route+'/'+id],route+'/'+id).clicks.length,0);
+  console.log('PASS redesigned exact registered-detail links; foreign, mixed, wrong and non-list routes blocked');
 }

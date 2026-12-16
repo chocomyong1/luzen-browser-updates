@@ -779,6 +779,10 @@ internal sealed partial class AutomationForm
         if (!MyListingsImport.IsOfficialUrl(url) || _web.CoreWebView2 is null)
             throw new InvalidOperationException("공식 아이템매니아 주소가 아닙니다.");
         bool expectOwnedList = MyListingsImport.IsOwnedListUrl(url);
+        if (MyListingsImport.IsRetiredOwnedListUrl(url))
+            throw new OwnedListConnectivityPendingException(
+                "삭제된 구 관리목록 주소는 조회하지 않습니다: " + MyListingsImport.SafeOfficialPath(url),
+                siteStructureChanged: true);
         string lastError = "확인되지 않음";
         bool sawOfficialRedirect = false;
         bool sawSiteStructureMismatch = false;
@@ -879,6 +883,16 @@ internal sealed partial class AutomationForm
                 else
                 {
                     lastError = $"{response.WebErrorStatus} (HTTP {response.HttpStatusCode})";
+                    if (expectOwnedList && response.HttpStatusCode == 404)
+                    {
+                        // 404 is a missing management route, not an authentication
+                        // or VPN failure. Do not attempt the same URL three times.
+                        string path = MyListingsImport.SafeOfficialPath(url);
+                        AppendLog($"{_system} 관리목록 HTTP 404 · {path} · 동일 주소 추가 조회 중단 (미제출)");
+                        throw new OwnedListConnectivityPendingException(
+                            "관리목록 주소 없음 (HTTP 404): " + path,
+                            siteStructureChanged: true);
+                    }
                     if (response.HttpStatusCode == 0 ||
                         response.WebErrorStatus == Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.ErrorHttpInvalidServerResponse)
                         sawTransportFailure = true;

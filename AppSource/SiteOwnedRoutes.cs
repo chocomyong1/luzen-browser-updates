@@ -5,11 +5,20 @@ using System.Text.Json;
 
 namespace LuzenBrowserReplica;
 
-// The 2026-12 redesign retired the legacy buy_regist.html URL. Capture a
-// replacement ONLY from a user-opened authenticated OWN listing page containing
-// an exact local registration number. Never infer or invent a new site URL.
+// The redesigned official menu links to /myroom/buy and /myroom/sell.
+// These are navigation candidates, not proof of account ownership. The
+// existing read-only parser and exact-ID submit guard still verify the page.
+// A further replacement requires a user-opened page with a matching ID.
 internal static class SiteOwnedRoutes
 {
+    public const string CurrentBuyUrl = "https://www.itemmania.com/myroom/buy";
+    public const string CurrentSellUrl = "https://www.itemmania.com/myroom/sell";
+    // The registered-detail link supplied by the user establishes the
+    // new URL family. Accept only these exact list aliases for a redirect;
+    // never accept the individual /registered/<ID> detail as a list.
+    public const string RegisteredBuyPath = "/myroom/buy/registered";
+    public const string RegisteredSellPath = "/myroom/sell/registered";
+
     private sealed class Saved
     {
         public string Buy { get; set; } = "";
@@ -22,10 +31,12 @@ internal static class SiteOwnedRoutes
     private static bool Valid(string? address)
     {
         if (!MyListingsImport.IsOfficialUrl(address) ||
+            MyListingsImport.IsRetiredOwnedListUrl(address) ||
             !Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
             !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return false;
         string p = uri.AbsolutePath;
         return p.Length > 1 && p.Length <= 180 &&
+            !System.Text.RegularExpressions.Regex.IsMatch(p, @"/\d{8,20}/?$") &&
             !p.Contains("/login", StringComparison.OrdinalIgnoreCase) &&
             !p.Contains("/auth", StringComparison.OrdinalIgnoreCase) &&
             !p.Contains("/member", StringComparison.OrdinalIgnoreCase) &&
@@ -51,14 +62,14 @@ internal static class SiteOwnedRoutes
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && Valid(value)
             ? uri.GetLeftPart(UriPartial.Path) : "";
 
-    public static string BuyUrl => Read().Buy;
-    public static string SellUrl => Read().Sell;
+    public static string BuyUrl => Read().Buy is { Length: > 0 } buy ? buy : CurrentBuyUrl;
+    public static string SellUrl => Read().Sell is { Length: > 0 } sell ? sell : CurrentSellUrl;
     public static string Get(bool selling) => selling ? SellUrl : BuyUrl;
     public static string[] KnownPaths()
     {
-        var data = Read();
-        return new[] { data.Buy, data.Sell }.Where(Valid)
+        return new[] { BuyUrl, SellUrl }.Where(Valid)
             .Select(x => new Uri(x).AbsolutePath)
+            .Concat(new[] { "/myroom/buy", "/myroom/sell", RegisteredBuyPath, RegisteredSellPath })
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
     public static string BuyPath => string.IsNullOrEmpty(BuyUrl) ? "" : new Uri(BuyUrl).AbsolutePath;
@@ -67,6 +78,13 @@ internal static class SiteOwnedRoutes
     public static bool Matches(string? url, bool selling)
     {
         if (!MyListingsImport.IsOfficialUrl(url)) return false;
+        var incoming = new Uri(url!);
+        bool currentHost = incoming.Host.Equals("www.itemmania.com", StringComparison.OrdinalIgnoreCase) ||
+                           incoming.Host.Equals("itemmania.com", StringComparison.OrdinalIgnoreCase);
+        if (currentHost &&
+            (incoming.AbsolutePath.Equals(selling ? "/myroom/sell" : "/myroom/buy", StringComparison.OrdinalIgnoreCase) ||
+             incoming.AbsolutePath.Equals(selling ? RegisteredSellPath : RegisteredBuyPath, StringComparison.OrdinalIgnoreCase)))
+            return true;
         var saved = Get(selling);
         return saved.Length > 0 &&
             Uri.Compare(new Uri(saved), new Uri(url!), UriComponents.SchemeAndServer | UriComponents.Path,
@@ -83,8 +101,9 @@ internal static class SiteOwnedRoutes
             return false;
         }
         var data = Read();
-        string other = selling ? data.Buy : data.Sell;
-        if (string.Equals(canonical, other, StringComparison.OrdinalIgnoreCase))
+        string other = selling ? BuyUrl : SellUrl;
+        if (string.Equals(canonical, other, StringComparison.OrdinalIgnoreCase) ||
+            Matches(canonical, !selling))
         {
             reason = "구매와 판매 관리목록이 같은 경로입니다. 구분 가능한 실제 주소를 확인해야 합니다.";
             return false;
@@ -106,3 +125,4 @@ internal static class SiteOwnedRoutes
         }
     }
 }
+

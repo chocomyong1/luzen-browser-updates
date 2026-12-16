@@ -146,10 +146,18 @@ internal static class MyListingsImport
     public const string MyRoomHome = "https://www.itemmania.com/";
     public const string LegacySellListingsUrl = "https://www.itemmania.com/myroom/sell/sell_regist.html";
     public const string LegacyBuyListingsUrl = "https://www.itemmania.com/myroom/buy/buy_regist.html";
-    public static string SellListingsUrl => SiteOwnedRoutes.SellUrl is { Length: > 0 } updated
-        ? updated : LegacySellListingsUrl;
-    public static string BuyListingsUrl => SiteOwnedRoutes.BuyUrl is { Length: > 0 } updated
-        ? updated : LegacyBuyListingsUrl;
+    public static string SellListingsUrl => SiteOwnedRoutes.SellUrl;
+    public static string BuyListingsUrl => SiteOwnedRoutes.BuyUrl;
+
+    // Legacy paths are retained only to identify previously imported jobs.
+    // They are no longer valid navigation destinations.
+    public static bool IsRetiredOwnedListUrl(string? url)
+    {
+        if (!IsOfficialUrl(url)) return false;
+        var path = new Uri(url!).AbsolutePath;
+        return path.Equals("/myroom/buy/buy_regist.html", StringComparison.OrdinalIgnoreCase) ||
+               path.Equals("/myroom/sell/sell_regist.html", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static bool IsSellListUrl(string? url) =>
         SiteOwnedRoutes.Matches(url, true) ||
@@ -523,7 +531,7 @@ internal static class MyListingsImport
       hasVisibleLoginForm() || signedOutHomepage());
   const side=approvedBuyPath===location.pathname && approvedBuyPath.length ? '구매' :
     approvedSellPath===location.pathname && approvedSellPath.length ? '판매' :
-    /\/buy\//i.test(location.pathname) ? '구매':'판매';
+    /\/buy(?:\/|$)/i.test(location.pathname) ? '구매':'판매';
   // MyRoom has several table/card layouts. Headers are often absent even
   // though the values appear in data-* attributes or labelled descendants.
   // Only read explicit field labels/attributes; do NOT guess a price or qty.
@@ -656,6 +664,17 @@ internal static class MyListingsImport
     const a=s.match(/(?:^|[^0-9])([0-9]{12,20})(?![0-9])/);
     return a ? a[1] : '';
   };
+  // New MyRoom links identify the actual registered listing in the path.
+  // Exact official URL and same trade direction are required.
+  const registeredDetailId=value=>{
+    if(!value)return '';
+    try {
+      const u=new URL(value,pageUrl);
+      if(!official(u.href))return '';
+      const m=u.pathname.match(/^\/myroom\/(buy|sell)\/registered\/([0-9]{8,20})\/?$/i);
+      return m && (m[1].toLowerCase()==='buy'?'구매':'판매')===side ? m[2] : '';
+    }catch{return ''}
+  };
   const getId=row=>{
     const els=[row,...row.querySelectorAll('[data-tid],[data-listing-id],[data-goods-id],[data-trade-id],[data-id]')].slice(0,20);
     for(const el of els) for(const name of ['data-tid','data-listing-id','data-goods-id','data-trade-id','data-id']) {
@@ -664,6 +683,7 @@ internal static class MyListingsImport
     for(const el of row.querySelectorAll('a[href],a[onclick],button[onclick],input[name]')) {
       for(const attr of ['href','onclick','data-tid','value']) {
         const v=el.getAttribute(attr)||'';
+        if(attr==='href'){const id=registeredDetailId(v);if(id)return id;}
         if (/(goods|trade|item|article|tid|no|id|물품|등록)/i.test(v)) {
           const id=listingId(v); if(id) return id;
         }
@@ -799,6 +819,19 @@ internal static class MyListingsImport
       append(row,titleNode.innerText||titleNode.textContent);
     }
   }
+  // A new registered-detail anchor is a read-only ID source even if
+  // there is no legacy data-tid on a card. Only semantic row containers
+  // with one distinct registered ID are read; no parent/whole-list guessing.
+  for(const d of docs) for(const a of d.querySelectorAll('a[href]')){
+    const id=registeredDetailId(a.getAttribute('href'));
+    if(!id)continue;
+    const row=a.closest?.('tr,li,article,[data-tid],[data-listing-id],[data-goods-id],[data-trade-id]');
+    if(!row)continue;
+    const ids=new Set([...row.querySelectorAll('a[href]')].map(l=>registeredDetailId(l.getAttribute('href'))).filter(Boolean));
+    if(ids.size!==1||!ids.has(id))continue;
+    const title=clip(a.innerText||a.textContent);
+    if(title && !/^(상세|보기|수정|삭제|재등록)$/.test(title))append(row,title);
+  }
   const nextPageUrls=[];
   const pagerSelector='[class*="paging"],[class*="pagination"],[id*="paging"],[id*="pagination"],.paginate';
   const pagerLabel=e=>clean([e.innerText||e.textContent,e.getAttribute?.('title'),
@@ -841,8 +874,8 @@ internal static class MyListingsImport
     listings,nextPageUrls:nextPageUrls.slice(0,60),hasUnresolvedPagination};
 })()
 """;
-    // Dynamic known management paths are injected only from paths verified
-    // against an actual owner listing ID. Unmodified script remains valid
+    // Official current menu paths and explicitly verified replacements are injected.
+    // Unmodified script remains valid
     // offline in legacy DOM regression tests.
     public static string BuildExtractPageScript() =>
         ExtractPageScript

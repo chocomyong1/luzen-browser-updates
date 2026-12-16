@@ -134,6 +134,17 @@ internal static class OwnedListRepost
           ?[...icons[0].querySelectorAll('path')].map(x=>x.getAttribute?.('d')||'').join(' '):'';
         return /M12\s*7v5l4\s*2/.test(paths) && /M3\s*3v5h5/.test(paths);
       };
+      const registeredDetailId=value=>{
+        if(!value)return '';
+        try {
+          const u=new URL(value,location.href);
+          const host=u.hostname;
+          if(u.protocol!=='https:' || !(host==='itemmania.com'||host==='www.itemmania.com'))return '';
+          const m=u.pathname.match(/^\/myroom\/(buy|sell)\/registered\/([0-9]{8,20})\/?$/i);
+          const pageSide=/\/buy(?:\/|$)/i.test(location.pathname)?'buy':'sell';
+          return m && m[1].toLowerCase()===pageSide ? m[2] : '';
+        }catch{return ''}
+      };
       const matching=[];const candidateRows=new Set();
       let numberRows=0,titleRows=0,unsafeNumberRows=0;
       const rowProblems=[];
@@ -143,6 +154,11 @@ internal static class OwnedListRepost
         for(const el of d.querySelectorAll(attrs.map(a=>'['+a+']').join(','))){
           const row=el.closest('tr,li,article')||el;
           candidateRows.add(row);
+        }
+        for(const link of d.querySelectorAll('a[href]')){
+          if(registeredDetailId(link.getAttribute('href'))!==arg.number)continue;
+          const row=link.closest?.('tr,li,article,[data-tid],[data-listing-id],[data-goods-id],[data-trade-id]');
+          if(row)candidateRows.add(row);
         }
         for(const el of d.querySelectorAll('a[onclick],button[onclick],input[onclick]')){
           if(!String(el.getAttribute('onclick')||'').includes(arg.number))continue;
@@ -167,6 +183,12 @@ internal static class OwnedListRepost
           }
           for(const name of ['href','onclick','data-url','data-href']){
             const value=el.getAttribute?.(name)||'';
+            // New first-party registered detail link proves a row's exact ID.
+            // Record ALL such IDs so a multi-item container cannot be clicked.
+            if(name==='href'){
+              const linkedId=registeredDetailId(value);
+              if(linkedId){ids.add(linkedId);if(linkedId===arg.number)strongNumber=true;}
+            }
             if(!value.includes(arg.number))continue;
             // Require the exact number, not a prefix of another listing ID.
             if(new RegExp('(?:^|\\D)'+arg.number+'(?!\\d)').test(value))ids.add(arg.number);
