@@ -50,7 +50,9 @@ internal static class ItemManiaAccountStore
     public static bool IsOfficialSite(Uri? uri) =>
         uri is not null && uri.Scheme == Uri.UriSchemeHttps &&
         (uri.Host.Equals("itemmania.com", StringComparison.OrdinalIgnoreCase) ||
-         uri.Host.EndsWith(".itemmania.com", StringComparison.OrdinalIgnoreCase));
+         uri.Host.EndsWith(".itemmania.com", StringComparison.OrdinalIgnoreCase) ||
+         uri.Host.Equals("itemmania.net", StringComparison.OrdinalIgnoreCase) ||
+         uri.Host.EndsWith(".itemmania.net", StringComparison.OrdinalIgnoreCase));
 }
 
 internal sealed class ItemManiaAccountForm : Form
@@ -273,7 +275,7 @@ internal sealed class ItemManiaAutoLogin : IDisposable
             var passJs = JsonSerializer.Serialize(password);
             var script = """
                 (() => {
-                  if (location.protocol !== 'https:' || !/(^|\.)itemmania\.com$/i.test(location.hostname)) return 'untrusted-origin';
+                  if (location.protocol !== 'https:' || !/(^|\.)itemmania\.(?:com|net)$/i.test(location.hostname)) return 'untrusted-origin';
                   const user = __ITEMMANIA_USER__;
                   const pass = __ITEMMANIA_PASSWORD__;
                   const visible = e => !!(e && e.getClientRects().length && !e.disabled && !e.readOnly);
@@ -281,7 +283,8 @@ internal sealed class ItemManiaAutoLogin : IDisposable
                     try {
                       const h=d.location.hostname.toLowerCase();
                       return d.location.protocol==='https:' &&
-                        (h==='itemmania.com'||h.endsWith('.itemmania.com'));
+                        (h==='itemmania.com'||h.endsWith('.itemmania.com')||
+                         h==='itemmania.net'||h.endsWith('.itemmania.net'));
                     } catch {return false;}
                   };
                   // The authenticated list reader inspects same-origin
@@ -387,7 +390,7 @@ internal sealed class ItemManiaAutoLogin : IDisposable
                 if (!el.getClientRects().length) return false;
                 const href = (el.getAttribute('href') || '').trim().toLowerCase();
                 if (href && href !== '#' && !href.startsWith('javascript:')) {
-                  try {const u = new URL(href, location.href); if (u.protocol !== 'https:' || !/(^|\.)itemmania\.com$/i.test(u.hostname)) return false;}
+                  try {const u = new URL(href, location.href); if (u.protocol !== 'https:' || !/(^|\.)itemmania\.(?:com|net)$/i.test(u.hostname)) return false;}
                   catch {return false;}
                 }
                 return true;
