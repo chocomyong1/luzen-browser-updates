@@ -42,6 +42,6 @@ assert.match(main,/string live = SiteOwnedRoutes\.Get\(selling\);/);
 assert.match(main,/if \(live\.Length > 0\) return live;/);
 assert.match(manual,/SiteOwnedRoutes\.SaveVerified\(_web\.Source!\.AbsoluteUri, selling, out reason\)/);
 assert.match(manual,/ListingIdentity\.HasNumber\(job\.ListingNumber\)/);
-assert.match(manual,/VANTA.*자동등록/);
+assert.match(manual,/등록번호가 확인된 화면만 기억/);
 assert.doesNotMatch(manual,/SubmitAsync\(|ExecuteJobAsync\(/);
 console.log('PASS capture new own-list URL from actual verified item ID; never learn 404, non-owner or foreign site; no blind posts');
