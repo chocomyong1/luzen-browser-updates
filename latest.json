@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.75",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.75/LuzenBrowser_22.3.75_BinaryUpdate.zip",
-  "sha256": "a42836e0ecd6985f37ad5f9304c7bff593e814bea51d47be32269d363e17cd77",
+  "version": "22.3.76",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.76/LuzenBrowser_22.3.76_BinaryUpdate.zip",
+  "sha256": "d46bd4561679555924ca05b2ee2114ec53d3e188233a04514e79be908fc5c1f2",
   "format": "binary",
-  "releaseNotes": "보안 수정: 공식 사이트 자동 이동/직접 로그인/로그인 복구 시 .net 인증서 오류 페이지 대신 검증 가능한 .com 홈페이지 사용. WebView2 인증서 오류 발생 시 보안 예외를 취소하고 자동등록 일시중지, 정상 HTTPS .com 접속 전 제출 금지. 이전 관리목록 404 주소는 계속 검증된 새 관리목록 저장 방식으로 대체."
+  "releaseNotes": "A/B 공식 로그인 복구 후 실제 로그인 거절이 두 차례 확인되면 저장 후 안전 재실행. 실행 중이던 시스템만 복원하고 관리목록 인증 및 독립 IP 재검증 전 제출 차단. TLS/추가 인증/관리목록 변경은 재실행 대상에서 제외, 미확정 등록번호와 VPN 설정 유지."
 }
