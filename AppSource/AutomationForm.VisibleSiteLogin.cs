@@ -81,7 +81,7 @@ internal sealed partial class AutomationForm
         var instructions = new Label
         {
             Text = "공식 사이트에서 실제 내 구매/판매 등록글 목록으로 이동한 다음 해당 [위치 저장]을 누르세요. " +
-                   "VANTA는 등록번호가 확인된 화면만 기억하며, 검증 전 재등록하지 않습니다.",
+                   "VANTA는 등록번호가 확인된 화면만 기억하며, 보안 경고가 표시되면 진행하지 마세요.",
             Dock = DockStyle.Top, Height = 42, Padding = new Padding(9, 7, 0, 0),
             BackColor = Color.FromArgb(246, 248, 251)
         };
@@ -117,7 +117,7 @@ internal sealed partial class AutomationForm
             _web.Visible = true;
             _web.NavigationCompleted += navigation;
             openHome.Click += (_, _) =>
-                _web.CoreWebView2?.Navigate("https://www.itemmania.net/");
+                _web.CoreWebView2?.Navigate("https://www.itemmania.com/");
             inspect.Click += async (_, _) =>
             {
                 string result = await SiteLayoutProbe.ReadAsync(_web);
@@ -227,8 +227,17 @@ internal sealed partial class AutomationForm
             close.Click += (_, _) => dialog.Close();
             dialog.Shown += (_, _) =>
             {
-                if (!ItemManiaAccountStore.IsOfficialSite(_web.Source))
-                    _web.CoreWebView2?.Navigate("https://www.itemmania.net/");
+                // Do not strand the user on the retired 404 OWN-list page,
+                // or on the .net HTTPS certificate warning from v22.3.74.
+                var current = _web.Source;
+                bool safeExistingPage = ItemManiaAccountStore.IsOfficialSite(current) &&
+                    current is not null &&
+                    (current.Host.Equals("www.itemmania.com", StringComparison.OrdinalIgnoreCase) ||
+                     current.Host.Equals("itemmania.com", StringComparison.OrdinalIgnoreCase)) &&
+                    !current.AbsolutePath.EndsWith("/buy_regist.html", StringComparison.OrdinalIgnoreCase) &&
+                    !current.AbsolutePath.EndsWith("/sell_regist.html", StringComparison.OrdinalIgnoreCase);
+                if (!safeExistingPage)
+                    _web.CoreWebView2?.Navigate("https://www.itemmania.com/");
                 ShowCurrentPath();
             };
             dialog.ShowDialog();
