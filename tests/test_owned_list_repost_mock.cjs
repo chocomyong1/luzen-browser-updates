@@ -418,11 +418,11 @@ function evaluate(rows, { number = id, name = title, click = false,
   const route = '/myroom/buy/registered';
   function card(hrefs) {
     const item = makeRow(id, title);
-    item.row.tagName = 'ARTICLE';
+    item.row.tagName = 'DIV';
     item.row.getAttribute = () => null;
     const links = hrefs.map(href => ({
       tagName: 'A', getAttribute: k => k === 'href' ? href : null,
-      closest: () => item.row, querySelectorAll: () => []
+      closest: () => null, parentElement: item.row, querySelectorAll: () => []
     }));
     item.row.querySelectorAll = selector => selector === '*' ? [...links, item.button] :
       selector.startsWith('button,') ? [item.button] : selector === 'a[href]' ? links : [];

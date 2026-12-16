@@ -46,7 +46,7 @@ assert.match(manual,/등록번호가 확인된 화면만 기억/);
 assert.doesNotMatch(manual,/SubmitAsync\(|ExecuteJobAsync\(/);
 console.log('PASS capture new own-list URL from actual verified item ID; never learn 404, non-owner or foreign site; no blind posts');
 
-assert.match(routes,/CurrentBuyUrl = "https:\/\/www\.itemmania\.com\/myroom\/buy/);
+assert.match(routes,/CurrentBuyUrl = "https:\/\/www\.itemmania\.com\/myroom\/buy\/registered/);
 assert.match(routes,/CurrentSellUrl = "https:\/\/www\.itemmania\.com\/myroom\/sell/);
 assert.match(routes,/MyListingsImport\.IsRetiredOwnedListUrl\(address\)/);
 assert.match(owned,/response\.HttpStatusCode == 404[\s\S]{0,900}siteStructureChanged: true/);

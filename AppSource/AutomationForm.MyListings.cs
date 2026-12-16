@@ -842,6 +842,7 @@ internal sealed partial class AutomationForm
                         else
                         {
                             sawUnrenderedList = true;
+                            sawOfficialRedirect = false; // Latest evidence reached the own-list route.
                             lastError = "관리목록 주소는 열렸지만 물품 목록 표시가 완료되지 않음 (미제출)";
                         }
                     }
