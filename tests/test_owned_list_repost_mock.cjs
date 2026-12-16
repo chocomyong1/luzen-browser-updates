@@ -75,6 +75,7 @@ function evaluate(rows, { number = id, name = title, click = false,
     getComputedStyle: () => ({ visibility: 'visible' }) };
   if (siteReinsert) scope.window = { reInsert: siteReinsert };
   const js = embedded.replace('__OWNED_TITLE_IDENTITY__', identityScript)
+    .replace('__APPROVED_MANAGED_PATHS__', '[]')
     .replace('__ARG__', JSON.stringify({ number, title: name, click,
       minQuantity, maxQuantity, server, tradeSide, deleteAction }));
   return vm.runInNewContext(js, scope, { timeout: 1000 });
