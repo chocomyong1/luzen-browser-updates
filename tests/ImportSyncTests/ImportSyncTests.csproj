@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../AppSource/MyListingsImport.cs" Link="MyListingsImport.cs" />
+    <Compile Include="../../AppSource/SiteOwnedRoutes.cs" Link="SiteOwnedRoutes.cs" />
   </ItemGroup>
 </Project>
