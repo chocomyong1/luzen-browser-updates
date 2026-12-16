@@ -152,13 +152,13 @@ internal sealed partial class AutomationForm
                 // the same-profile browser.
                 string javascript = @"((known) => {
                   const official=()=>location.protocol==='https:' &&
-                    /(^|\\.)itemmania\\.(com|net)$/i.test(location.hostname);
+                    /(^|\.)itemmania\.(com|net)$/i.test(location.hostname);
                   if(!official())return {ok:false,why:'공식 사이트가 아님',matches:0};
                   const docs=[document],seen=new Set(docs);
                   for(let i=0;i<docs.length&&i<6;i++)
                     for(const f of docs[i].querySelectorAll('iframe,frame')){
                       try {const d=f.contentDocument;
-                        if(d && !seen.has(d) && /(^|\\.)itemmania\\.(com|net)$/i.test(
+                        if(d && !seen.has(d) && /(^|\.)itemmania\.(com|net)$/i.test(
                           new URL(d.location.href).hostname)){seen.add(d);docs.push(d)}
                       }catch{}
                     }
@@ -171,7 +171,7 @@ internal sealed partial class AutomationForm
                   const rows=docs.flatMap(d=>[...d.querySelectorAll(
                     'tr,li,article,[data-tid],[data-listing-id],[data-goods-id],[data-trade-id]')]);
                   const numbers=known.filter(id=>{
-                    const re=new RegExp('(?:^|\\\\D)'+id+'(?!\\\\d)');
+                    const re=new RegExp('(?:^|\\D)'+id+'(?!\\d)');
                     return rows.some(row=>
                       re.test(String(row.innerText||row.textContent||'').slice(0,3500)) ||
                       [...row.querySelectorAll('[data-tid],[data-listing-id],[data-goods-id],a[href]')]
