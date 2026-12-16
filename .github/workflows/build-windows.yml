@@ -240,7 +240,7 @@ jobs:
       - name: Package binary-only update
         shell: pwsh
         run: |
-          $version = '22.3.68'
+          $version = '22.3.69'
           Copy-Item GemTracker/ItemMania_Gem_Tracker_v2_8_10_0.user.js Published/
           Compress-Archive -Path 'Published' -DestinationPath "LuzenBrowser_${version}_BinaryUpdate.zip" -CompressionLevel Optimal
           $digest = (Get-FileHash -Path "LuzenBrowser_${version}_BinaryUpdate.zip" -Algorithm SHA256).Hash
@@ -248,8 +248,8 @@ jobs:
       - name: Keep build artifact private
         uses: actions/upload-artifact@v4
         with:
-          name: vanta-windows-v22.3.68
-          path: LuzenBrowser_22.3.68_BinaryUpdate.zip
+          name: vanta-windows-v22.3.69
+          path: LuzenBrowser_22.3.69_BinaryUpdate.zip
           if-no-files-found: error
           retention-days: 7
       - name: Publish verified binary to existing automatic update channel
@@ -257,7 +257,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '22.3.68'
+          $version = '22.3.69'
           $fileName = "LuzenBrowser_${version}_BinaryUpdate.zip"
           $releaseDir = "releases/v${version}"
           New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
@@ -269,7 +269,7 @@ jobs:
             packageUrl = "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/$releaseDir/$fileName"
             sha256 = $digest
             format = 'binary'
-            releaseNotes = '재등록 결과 미확정 시 같은 등록번호 자동 재제출 금지. 제출 전 등록시각 증거를 유지하고 다른 물품 정상 실행 중 유휴 시간에 2회 읽기 전용 재확인. 22.3.67의 성공 미확정 자동 재등록 예약도 시작 시 보류 격리. 공식 성공 응답 또는 시각 변화가 확인된 글만 성공 처리.'
+            releaseNotes = 'A·B 사이트 로그인 복구: 공식 로그인 페이지 시도 후 15초 관리목록 재확인, 로그인 진행 중 B 재실행 차단, 추가 인증/계정 설정 상태 구분. 인증된 본인 등록글 확인 전 제출 없음.'
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path latest.json -Encoding utf8
           git config user.name 'luzen-auto-release'
