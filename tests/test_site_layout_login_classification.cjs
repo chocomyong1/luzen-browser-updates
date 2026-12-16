@@ -14,7 +14,7 @@ assert(i>=0,'page extractor script missing');
 const j=extract.indexOf('""";',i+anchor.length);
 assert(j>i,'extractor script boundary missing');
 const script=extract.slice(i+anchor.length,j).trim();
-function examine(raw,{visiblePassword=false,hiddenLoginFrame=false}={}){
+function examine(raw,{visiblePassword=false,hiddenLoginFrame=false,signedOutNav=false}={}){
   const url=new URL(raw);
   const password={getClientRects:()=>[{}],disabled:false};
   const button={getClientRects:()=>[{}],textContent:'로그인',value:'로그인'};
@@ -24,10 +24,12 @@ function examine(raw,{visiblePassword=false,hiddenLoginFrame=false}={}){
     location:{href:'https://www.itemmania.com/member/login',pathname:'/member/login'}
   };
   const frame={getClientRects:()=>[],contentDocument:child};
+  const loginNav={getClientRects:()=>[{}],disabled:false,textContent:'로그인'};
   const doc={
     querySelectorAll:(q)=>q==='iframe,frame'?(hiddenLoginFrame?[frame]:[]):
       q==='input[type="password"]'?(visiblePassword?[password]:[]):
-      q==='button,input[type="submit"]'?(visiblePassword?[button]:[]):[]
+      q==='button,input[type="submit"]'?(visiblePassword?[button]:[]):
+      q==='a,button'?(signedOutNav?[loginNav]:[]):[]
   };
   const ctx={location:{href:url.href,pathname:url.pathname},document:doc,URL};
   return vm.runInNewContext(script,ctx,{timeout:2000});
@@ -36,6 +38,10 @@ const changed=examine('https://www.itemmania.com/myroom/buy/managed-v2?auth=priv
 assert.equal(changed.loginRequired,false,'new official MyRoom route is not a logout');
 assert.match(changed.error,/경로가 변경/);
 assert.equal(examine('https://www.itemmania.com/main/main.html').loginRequired,false);
+assert.equal(examine('https://www.itemmania.com/main/main.html',{signedOutNav:true}).loginRequired,true,
+  'An official homepage exposing only 로그인 should not be marked as site structure drift');
+assert.equal(examine('https://www.itemmania.com/myroom/buy/managed-v2',{signedOutNav:true}).loginRequired,false,
+  'A logged-in SPA management page with generic navigation is not necessarily signed out');
 assert.equal(examine('https://www.itemmania.com/main/main.html',{hiddenLoginFrame:true}).loginRequired,false);
 assert.equal(examine('https://www.itemmania.com/main/main.html',{visiblePassword:true}).loginRequired,true);
 assert.equal(examine('https://www.itemmania.com/member/login_form').loginRequired,true);
