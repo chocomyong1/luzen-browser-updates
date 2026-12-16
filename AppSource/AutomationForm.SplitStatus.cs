@@ -21,7 +21,9 @@ internal sealed partial class AutomationForm
     {
         get
         {
-            string state = _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
+            string state = _schedulerRunning && _siteStructureSuspected
+                ? "사이트 관리목록 구조 확인 필요" :
+                _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
                 ? _autoLogin?.RequiresManualVerification == true ? "로그인 추가 인증 필요" :
                   _autoLogin?.HasConfiguredAutoLogin != true ? "로그인 설정 확인 필요" :
                   "로그인 복구 대기" :
@@ -49,7 +51,9 @@ internal sealed partial class AutomationForm
         }
     }
 
-    private string? AutomationRecoveryStatus => _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
+    private string? AutomationRecoveryStatus => _schedulerRunning && _siteStructureSuspected
+        ? "사이트 관리목록 구조 확인 필요" :
+        _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
         ? _autoLogin?.RequiresManualVerification == true ? "로그인 추가 인증 필요" :
           _autoLogin?.HasConfiguredAutoLogin != true ? "로그인 설정 확인 필요" :
           "로그인 복구 대기" :
