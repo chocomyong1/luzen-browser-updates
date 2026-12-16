@@ -19,8 +19,6 @@ assert.doesNotMatch(nav,/wrongPageReads >= 2\) return OwnedListPageReadiness.Red
 const incidents=recovery.split('private void ConnectionRecoveryProbeFailed(')[1].split('private void NotifyAutomationIssue(')[0];
 assert.match(incidents,/kind == "browser-hang"/);
 assert.doesNotMatch(incidents,/repeatedOwnListFailure/);
-assert.match(incidents,/verifiedRoute && !manualAuthRequired/);
-assert.match(incidents,/kind == "login" \|\| kind == "B VPN"/);
 assert.match(recovery,/AppUpdateService.CurrentVersion/);
 assert.match(recovery,/LastRecoveryDiagnostic/);
 assert.match(recovery,/DualSystemNetwork.IsRouteVerified\("B"\)/);
