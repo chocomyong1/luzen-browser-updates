@@ -22,6 +22,9 @@ internal static class RecoveryRelaunch
         targets.All(c => c is 'A' or 'B' or 'C') &&
         targets.Distinct().Count() == targets.Length;
 
+    public static bool IsValidRecoveryTargets(string? targets) =>
+        IsValidTargets(targets) && (targets!.Contains('A') || targets.Contains('B'));
+
     // Failure to read or save restart history fails CLOSED: no restart storm.
     public static bool TryReserve(out string reason)
     {
@@ -41,12 +44,12 @@ internal static class RecoveryRelaunch
                 t <= now && now - t < Window).OrderBy(t => t).ToList();
             if (recent.Count > 0 && now - recent[^1] < MinimumGap)
             {
-                reason = "15분 이내 중복 재실행 차단 · B 복구 재확인 유지";
+                reason = "15분 이내 중복 재실행 차단 · 로그인 복구 재확인 유지";
                 return false;
             }
             if (recent.Count >= MaxPerHour)
             {
-                reason = "한 시간에 자동 재실행 2회 제한 · B 복구 재확인 유지";
+                reason = "한 시간에 자동 재실행 2회 제한 · 로그인 복구 재확인 유지";
                 return false;
             }
             recent.Add(now);
@@ -65,9 +68,9 @@ internal static class RecoveryRelaunch
     public static bool TryStartHelper(string targets, out string reason)
     {
         reason = "";
-        if (!IsValidTargets(targets) || !targets.Contains('B'))
+        if (!IsValidRecoveryTargets(targets))
         {
-            reason = "B 자동 재시작의 실행 대상 정보가 유효하지 않습니다.";
+            reason = "자동 재시작의 실행 대상 정보가 유효하지 않습니다.";
             return false;
         }
         try
@@ -102,7 +105,7 @@ internal static class RecoveryRelaunch
     public static void RunHelper(string[] args)
     {
         if (args.Length != 3 || !int.TryParse(args[1], out int parentId) ||
-            parentId <= 0 || !IsValidTargets(args[2]) || !args[2].Contains('B')) return;
+            parentId <= 0 || !IsValidRecoveryTargets(args[2])) return;
         try
         {
             using var parent = Process.GetProcessById(parentId);

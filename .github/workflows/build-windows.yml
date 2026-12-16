@@ -23,7 +23,7 @@ permissions:
 # Cancel superseded builds so old versions cannot overwrite the newest feed.
 concurrency:
   # Isolate this release from an older Windows runner stuck during cancellation.
-  group: vanta-release-${{ github.ref }}-v22.3.75
+  group: vanta-release-${{ github.ref }}-v22.3.76
   cancel-in-progress: true
 
 jobs:
@@ -202,6 +202,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'B first-party login recovery safety test failed' }
           node tests/test_b_login_auto_restart.cjs
           if ($LASTEXITCODE -ne 0) { throw 'B login repeated-failure safe auto restart regression test failed' }
+          dotnet run --project tests/RecoveryTests/RecoveryTests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'A/B recovery attempt counter and target restoration failed' }
           node tests/test_repost_hold_next_turn.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Uncertain repost next-turn recovery failed' }
           node tests/test_site_audit_backup_safety.cjs
@@ -251,7 +253,7 @@ jobs:
       - name: Package binary-only update
         shell: pwsh
         run: |
-          $version = '22.3.75'
+          $version = '22.3.76'
           Copy-Item GemTracker/ItemMania_Gem_Tracker_v2_8_10_0.user.js Published/
           Compress-Archive -Path 'Published' -DestinationPath "LuzenBrowser_${version}_BinaryUpdate.zip" -CompressionLevel Optimal
           $digest = (Get-FileHash -Path "LuzenBrowser_${version}_BinaryUpdate.zip" -Algorithm SHA256).Hash
@@ -259,8 +261,8 @@ jobs:
       - name: Keep build artifact private
         uses: actions/upload-artifact@v4
         with:
-          name: vanta-windows-v22.3.75
-          path: LuzenBrowser_22.3.75_BinaryUpdate.zip
+          name: vanta-windows-v22.3.76
+          path: LuzenBrowser_22.3.76_BinaryUpdate.zip
           if-no-files-found: error
           retention-days: 7
       - name: Publish verified binary to existing automatic update channel
@@ -268,7 +270,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '22.3.75'
+          $version = '22.3.76'
           $fileName = "LuzenBrowser_${version}_BinaryUpdate.zip"
           $releaseDir = "releases/v${version}"
           New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
@@ -280,7 +282,7 @@ jobs:
             packageUrl = "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/$releaseDir/$fileName"
             sha256 = $digest
             format = 'binary'
-            releaseNotes = '보안 수정: 공식 사이트 자동 이동/직접 로그인/로그인 복구 시 .net 인증서 오류 페이지 대신 검증 가능한 .com 홈페이지 사용. WebView2 인증서 오류 발생 시 보안 예외를 취소하고 자동등록 일시중지, 정상 HTTPS .com 접속 전 제출 금지. 이전 관리목록 404 주소는 계속 검증된 새 관리목록 저장 방식으로 대체.'
+            releaseNotes = 'A/B 공식 로그인 복구 후 실제 로그인 거절이 두 차례 확인되면 저장 후 안전 재실행. 실행 중이던 시스템만 복원하고 관리목록 인증 및 독립 IP 재검증 전 제출 차단. TLS/추가 인증/관리목록 변경은 재실행 대상에서 제외, 미확정 등록번호와 VPN 설정 유지.'
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path latest.json -Encoding utf8
           git config user.name 'luzen-auto-release'

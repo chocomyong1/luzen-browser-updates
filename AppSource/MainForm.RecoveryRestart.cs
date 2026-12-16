@@ -12,25 +12,27 @@ internal sealed partial class MainForm
     private readonly System.Windows.Forms.Timer _recoveryRestartTimer = new() { Interval = 1000 };
     private bool _recoveryRestartRequested;
     private string _recoveryRestartTargets = "";
+    private DateTime _recoveryRestartDeadlineUtc;
 
     private void InitializeRecoveryRestart()
     {
-        // Only B's repeated read-only LOGIN/OWN-list failures on a verified
-        // route (or a proven browser hang) produce this event.
+        // Only settled explicit A/B login failures (or a proven browser hang)
+        // produce this event; generic site layout errors are excluded.
         // Ambiguous submit results are deliberately NOT a trigger.
-        _moduleB.PersistentLoginRecoveryFailed += OnBPersistentLoginRecoveryFailed;
+        _moduleA.PersistentLoginRecoveryFailed += () => OnPersistentLoginRecoveryFailed("A");
+        _moduleB.PersistentLoginRecoveryFailed += () => OnPersistentLoginRecoveryFailed("B");
         _recoveryRestartTimer.Tick += (_, _) => FinishRecoveryRestartIfSafe();
         FormClosing += (_, _) => _recoveryRestartTimer.Stop();
     }
 
-    private void OnBPersistentLoginRecoveryFailed()
+    private void OnPersistentLoginRecoveryFailed(string system)
     {
-        if (_recoveryRestartRequested || IsDisposed || Disposing || _installingUpdate ||
-            !_moduleB.IsAutomationRunning) return;
+        if (_recoveryRestartRequested || IsDisposed || Disposing || _installingUpdate || _bootCancelledByUser ||
+            !(system == "A" ? _moduleA.IsAutomationRunning : _moduleB.IsAutomationRunning)) return;
 
         if (!RecoveryRelaunch.TryReserve(out string limited))
         {
-            _status.Text = "  B 관리목록 복구 지연 · " + limited;
+            _status.Text = $"  {system} 로그인 복구 지연 · " + limited;
             return;
         }
 
@@ -41,9 +43,10 @@ internal sealed partial class MainForm
             (_moduleB.IsAutomationRunning ? "B" : "") +
             (_moduleC.IsAutomationRunning ? "C" : "");
 
-        if (!_recoveryRestartTargets.Contains('B')) return;
+        if (!RecoveryRelaunch.IsValidRecoveryTargets(_recoveryRestartTargets)) return;
         _recoveryRestartRequested = true;
-        _status.Text = "  B 로그인·관리목록 복구 반복 실패 · 작업 저장 후 VANTA 안전 재실행";
+        _recoveryRestartDeadlineUtc = DateTime.UtcNow.AddMinutes(3);
+        _status.Text = $"  {system} 로그인 복구 반복 실패 · 작업 저장 후 VANTA 안전 재실행";
         // Pause, rather than Stop: DO NOT cancel a submitted registration or
         // its independent readback. Each module's own finally block persists
         // RequiresReview for a result that remains ambiguous.
@@ -61,7 +64,8 @@ internal sealed partial class MainForm
         {
             _recoveryRestartRequested = false;
             _recoveryRestartTimer.Stop();
-            _status.Text = "  사용자가 중지했습니다 · B 자동 재실행 취소";
+            _updateTimer.Start();
+            _status.Text = "  사용자가 중지했습니다 · 자동 재실행 취소";
             return;
         }
         // Do NOT close while any system may still be submitting or checking
@@ -70,7 +74,17 @@ internal sealed partial class MainForm
             _startingBoth || _bootBRetryChecking ||
             !_moduleA.CanSafelyRestartAfterRecovery ||
             !_moduleB.CanSafelyRestartAfterRecovery ||
-            !_moduleC.CanSafelyRestartAfterRecovery) return;
+            !_moduleC.CanSafelyRestartAfterRecovery)
+        {
+            if (DateTime.UtcNow >= _recoveryRestartDeadlineUtc)
+            {
+                _recoveryRestartRequested = false;
+                _recoveryRestartTimer.Stop();
+                _updateTimer.Start();
+                _status.Text = "  자동 재실행 중단 · 진행 중인 작업 확인 필요 (강제 종료하지 않음)";
+            }
+            return;
+        }
 
         try
         {
@@ -83,7 +97,7 @@ internal sealed partial class MainForm
             _recoveryRestartRequested = false;
             _recoveryRestartTimer.Stop();
             _updateTimer.Start();
-            _status.Text = "  B 자동 재실행 중단 · 물품 보류 상태 저장 실패 (" +
+            _status.Text = "  자동 재실행 중단 · 물품 보류 상태 저장 실패 (" +
                 ex.GetType().Name + ")";
             return;
         }
@@ -93,7 +107,7 @@ internal sealed partial class MainForm
             _recoveryRestartRequested = false;
             _recoveryRestartTimer.Stop();
             _updateTimer.Start();
-            _status.Text = "  B 자동 재실행 중단 · " + reason;
+            _status.Text = "  자동 재실행 중단 · " + reason;
             return;
         }
 
@@ -107,11 +121,11 @@ internal sealed partial class MainForm
     private async Task ResumeAfterRecoveryRestartAsync()
     {
         string targets = _recoveryResumeTargets ?? "";
-        if (!RecoveryRelaunch.IsValidTargets(targets) || !targets.Contains('B')) return;
+        if (!RecoveryRelaunch.IsValidRecoveryTargets(targets)) return;
         await Task.Delay(TimeSpan.FromSeconds(5));
         if (IsDisposed || Disposing || _installingUpdate || _bootCancelledByUser) return;
 
-        if (targets.Contains('A')) _moduleA.StartAutomationOnBoot();
+        if (targets.Contains('A')) _moduleA.StartAutomationAfterRecovery();
 
         if (targets.Contains('B'))
         {
@@ -122,7 +136,7 @@ internal sealed partial class MainForm
                 _status.Text = "  B 로그인 복구 후 IP 확인 지연 (" + ex.GetType().Name + ")";
             }
             if (IsDisposed || Disposing || _bootCancelledByUser) return;
-            if (bReady) _moduleB.StartAutomationOnBoot();
+            if (bReady) _moduleB.StartAutomationAfterRecovery();
             else ScheduleBootBRetry();
         }
 
@@ -141,7 +155,7 @@ internal sealed partial class MainForm
                         _moduleC.ShowAutomationView();
                         _systemCShown = true;
                     }
-                    _moduleC.StartAutomationOnBoot();
+                    _moduleC.StartAutomationAfterRecovery();
                 }
             }
             catch (Exception ex)
@@ -157,3 +171,4 @@ internal sealed partial class MainForm
     private bool IsRecoveryResumeTarget(string system) =>
         _recoveryResumeTargets?.Contains(system, StringComparison.Ordinal) == true;
 }
+

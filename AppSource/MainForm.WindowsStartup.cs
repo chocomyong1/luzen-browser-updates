@@ -79,10 +79,11 @@ internal sealed partial class MainForm
 
         // Let an already available automatic update install BEFORE launching
         // background submitters; otherwise the updater would wait indefinitely.
-        if (_updateSettings.Automatic && !string.IsNullOrWhiteSpace(_updateSettings.FeedUrl))
+        if (!RecoveryRelaunch.IsValidRecoveryTargets(_recoveryResumeTargets) &&
+            _updateSettings.Automatic && !string.IsNullOrWhiteSpace(_updateSettings.FeedUrl))
             await CheckForUpdateAsync(automatic: true);
 
-        if (IsRecoveryResumeTarget("B"))
+        if (RecoveryRelaunch.IsValidRecoveryTargets(_recoveryResumeTargets))
         {
             // Restore only systems that were actually running BEFORE the
             // login-recovery incident, even if Windows autostart is disabled.
@@ -129,7 +130,8 @@ internal sealed partial class MainForm
         {
             if (!await EnsureBReadyAsync(silentStartup: true)) return;
             if (_bootCancelledByUser || IsDisposed || Disposing) return;
-            _moduleB.StartAutomationOnBoot();
+            if (IsRecoveryResumeTarget("B")) _moduleB.StartAutomationAfterRecovery();
+            else _moduleB.StartAutomationOnBoot();
             CancelBootBRetry();
             _status.Text = _moduleB.IsAutomationRunning
                 ? "  B VPN 독립 IP 확인 완료 · B 자동등록 시작 · A는 기존대로 실행"
@@ -145,3 +147,4 @@ internal sealed partial class MainForm
 
     private void CancelBootBRetry() => _bootBRetryTimer.Stop();
 }
+

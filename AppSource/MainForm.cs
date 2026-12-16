@@ -43,8 +43,7 @@ internal sealed partial class MainForm : Form
 
     public MainForm(ServerInfo server, string username, string? recoveryResumeTargets = null)
     {
-        _recoveryResumeTargets = RecoveryRelaunch.IsValidTargets(recoveryResumeTargets) &&
-            recoveryResumeTargets!.Contains('B') ? recoveryResumeTargets : null;
+        _recoveryResumeTargets = RecoveryRelaunch.IsValidRecoveryTargets(recoveryResumeTargets) ? recoveryResumeTargets : null;
         Text = "VANTA | 물품 · 자동등록 관리";
         Icon = new Icon(Settings.Asset("VANTA.ico"));
         StartPosition = FormStartPosition.CenterScreen;

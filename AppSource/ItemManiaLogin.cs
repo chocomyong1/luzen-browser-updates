@@ -161,6 +161,7 @@ internal sealed class ItemManiaAutoLogin : IDisposable
     private DateTime _lastLoginNavigationUtc = DateTime.MinValue;
     private DateTime _lastRecoveryHomepageUtc = DateTime.MinValue;
     public bool HasAttemptedRecoveryHomepage { get; private set; }
+    internal DateTime RecoveryAttemptUtc => _lastRecoveryHomepageUtc;
     public bool RequiresManualVerification { get; private set; }
     // Do not mistake an absent account or a just-opened official login page
     // for a frozen browser eligible for an automatic application relaunch.
