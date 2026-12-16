@@ -163,7 +163,9 @@ internal static class MyListingsImport
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
         return uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo) &&
             (uri.Host.Equals("itemmania.com", StringComparison.OrdinalIgnoreCase) ||
-             uri.Host.EndsWith(".itemmania.com", StringComparison.OrdinalIgnoreCase));
+              uri.Host.EndsWith(".itemmania.com", StringComparison.OrdinalIgnoreCase) ||
+              uri.Host.Equals("itemmania.net", StringComparison.OrdinalIgnoreCase) ||
+              uri.Host.EndsWith(".itemmania.net", StringComparison.OrdinalIgnoreCase));
     }
 
     // Site-drift logging: reveal only trusted host and URL path; never query,
@@ -460,7 +462,7 @@ internal static class MyListingsImport
     .replace(/^[\d,]+\s*(?:개)?\s*[~〜～–-]\s*[\d,]+\s*(?:개)?(?=\s|[^\d,])\s*/, '');
   const clean = s => norm(s).replace(/[\s:*：()]/g,'');
   const official = u => { try { const x=new URL(u,location.href); return x.protocol==='https:' &&
-    (x.hostname==='itemmania.com' || x.hostname.endsWith('.itemmania.com')); } catch { return false; } };
+    (x.hostname==='itemmania.com'||x.hostname.endsWith('.itemmania.com')||x.hostname==='itemmania.net'||x.hostname.endsWith('.itemmania.net')); } catch { return false; } };
   const ownPath = p => /^\/myroom\/(sell\/sell_regist|buy\/buy_regist)\.html$/i.test(p);
   const pageUrl=location.href;
   const fail=(error,loginRequired=false,isEmptyList=false) =>
@@ -858,7 +860,7 @@ internal static class MyListingsImport
   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
   const clean=s=>norm(s).replace(/[\s:*：()]/g,'');
   const safeUrl=()=>{try{const u=new URL(location.href);return u.protocol==='https:' &&
-    (u.hostname==='itemmania.com'||u.hostname.endsWith('.itemmania.com'));}catch{return false;}};
+    (u.hostname==='itemmania.com'||u.hostname.endsWith('.itemmania.com')||u.hostname==='itemmania.net'||u.hostname.endsWith('.itemmania.net'));}catch{return false;}};
   const empty={listingNumber:'',game:'',server:'',quantity:'',unit:'',price:'',
     itemCategory:'',tradingMethod:'',minQuantity:'',maxQuantity:'',
     character:'',description:''};
