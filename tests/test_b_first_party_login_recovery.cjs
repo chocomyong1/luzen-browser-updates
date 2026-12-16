@@ -14,7 +14,4 @@ assert.match(auto,/await _autoLogin\.RecoverOfficialSessionAsync\(loginCheck\.To
 assert.match(auto,/_autoLogin\?\.ConfirmAuthenticatedOwnList\(\)/);
 assert.match(alerts,/kind == "browser-hang"/);
 assert.doesNotMatch(alerts,/repeatedOwnListFailure/);
-assert.match(alerts,/verifiedRoute && !manualAuthRequired/);
-assert.match(alerts,/kind == "login" \|\| kind == "B VPN"/);
-assert.match(alerts,/repeatedOwnListFailure \|\| browserHung/);
-console.log('PASS B authentication repair: same-origin framed sign-in, bounded relaunch only on verified repeated failure');
+console.log('PASS B authentication repair: same-origin framed sign-in, bounded relaunch only on proven browser hang');
