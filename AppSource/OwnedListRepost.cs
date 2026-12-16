@@ -64,8 +64,12 @@ internal static class OwnedListRepost
     public static string BuildScript(string number, string title, bool? click,
         string minQuantity = "", string maxQuantity = "", string server = "", string tradeSide = "",
         string deleteAction = "") =>
-        OwnedListingTitleIdentity.Inject(BrowserScript).Replace("__ARG__", JsonSerializer.Serialize(new
-            { number, title, click, minQuantity, maxQuantity, server, tradeSide, deleteAction }), StringComparison.Ordinal);
+        OwnedListingTitleIdentity.Inject(BrowserScript)
+            .Replace("__APPROVED_MANAGED_PATHS__", JsonSerializer.Serialize(SiteOwnedRoutes.KnownPaths()),
+                StringComparison.Ordinal)
+            .Replace("__ARG__", JsonSerializer.Serialize(new
+                { number, title, click, minQuantity, maxQuantity, server, tradeSide, deleteAction }),
+                StringComparison.Ordinal);
 
     // All controls are located from the current signed-in OWN listing page.
     // In particular, a page-level '재등록' button is NOT assumed to be the user's item.
@@ -79,7 +83,9 @@ internal static class OwnedListRepost
       const official=()=>location.protocol==='https:' &&
         (location.hostname==='itemmania.com'||location.hostname.endsWith('.itemmania.com')||
          location.hostname==='itemmania.net'||location.hostname.endsWith('.itemmania.net'));
-      const ownList=()=>/^\/myroom\/(sell\/sell_regist|buy\/buy_regist)\.html$/i.test(location.pathname);
+      const approvedManagedPaths=__APPROVED_MANAGED_PATHS__;
+      const ownList=()=>/^\/myroom\/(sell\/sell_regist|buy\/buy_regist)\.html$/i.test(location.pathname) ||
+        approvedManagedPaths.includes(location.pathname);
       if(!official()||!ownList())return result('error','현재 화면이 내 판매·구매 등록글 목록이 아닙니다');
       if(!valid(arg.number))return result('error','등록번호가 유효하지 않습니다');
       const visible=e=>!!e&&e.isConnected&&e.getClientRects().length>0&&
