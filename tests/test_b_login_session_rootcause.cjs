@@ -7,6 +7,11 @@ const explicit=login.split('public async Task<bool> RecoverOfficialSessionAsync(
 assert.doesNotMatch(loginWatcher,/await OpenLoginLinkFromHomepageAsync\(\)/, 'ordinary homepage navigation cannot click the sign-in link');
 assert.match(explicit,/await OpenLoginLinkFromHomepageAsync\(\)/, 'verified login redirect must have an explicit official login-link path');
 assert.match(login,/LastRecoveryDiagnostic \{ get; private set; \}/);
+assert.match(login,/public bool HasConfiguredAutoLogin/);
+assert.match(login,/public bool RecoveryHomepageCoolingDown/);
+const split=src('AutomationForm.SplitStatus.cs');
+assert.match(split,/로그인 추가 인증 필요/);
+assert.match(split,/로그인 설정 확인 필요/);
 assert.match(login,/LastRecoveryDiagnostic = "현재 화면에 로그인폼 없음"/);
 assert.match(login,/LastRecoveryDiagnostic = "공식 홈페이지 로그인 링크 탐색 실패"/);
 assert.match(nav,/return OwnedListPageReadiness.NotRendered;/);
