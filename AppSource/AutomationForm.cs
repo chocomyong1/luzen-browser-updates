@@ -3008,6 +3008,13 @@ internal sealed partial class AutomationForm : Form
                 MyListingsImport.IsSellListUrl(page.PageUrl) == MyListingsImport.IsSellListUrl(url) &&
                 page.Listings.Count > 0)
             {
+                var knownIds = _jobs.Where(j => j.ImportedFromSite || j.InitialCompleted)
+                    .Select(j => j.ListingNumber).Where(ListingIdentity.HasNumber).ToHashSet(StringComparer.Ordinal);
+                if (!page.Listings.Any(r => knownIds.Contains(r.ListingNumber)))
+                {
+                    AppendLog($"{_system} 현재 목록에 저장된 등록번호가 확인되지 않아 자동 재개하지 않습니다.");
+                    return false;
+                }
                 AppendLog($"{_system} 관리목록 읽기 확인: {page.Listings.Count}건 표시");
                 return true;
             }
@@ -3565,6 +3572,7 @@ internal sealed partial class AutomationForm : Form
         // those verified URLs, without guessing page numbers or endpoints.
         var knownPages = _jobs.Select(j => j.SourceListUrl)
             .Where(u => MyListingsImport.IsOwnedListUrl(u) &&
+                !MyListingsImport.IsRetiredOwnedListUrl(u) &&
                 MyListingsImport.IsSellListUrl(u) == selling)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

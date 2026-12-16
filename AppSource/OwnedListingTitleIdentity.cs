@@ -50,7 +50,7 @@ internal static class OwnedListingTitleIdentity
         const wantedServer=compact(expected.server);
         if(wantedServer&&servers.size&&(servers.size!==1||!servers.has(wantedServer)))
           return {ok:false,reason:'사이트 서버와 저장 서버 불일치',title:raw};
-        const side=/\/buy\//i.test(location.pathname)?'구매':'판매';
+        const side=/\/buy(?:\/|$)/i.test(location.pathname)?'구매':'판매';
         if(expected.tradeSide&&expected.tradeSide!==side)
           return {ok:false,reason:'사이트 거래 방향과 저장 정보 불일치',title:raw};
         const core=s=>compact(String(s||'').replace(rangeRx,''));
@@ -79,3 +79,4 @@ internal static class OwnedListingTitleIdentity
       };
     """;
 }
+
