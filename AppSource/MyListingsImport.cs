@@ -166,6 +166,15 @@ internal static class MyListingsImport
              uri.Host.EndsWith(".itemmania.com", StringComparison.OrdinalIgnoreCase));
     }
 
+    // Site-drift logging: reveal only trusted host and URL path; never query,
+    // hash, credentials or raw authenticated HTML.
+    public static string SafeOfficialPath(string? url)
+    {
+        if (!IsOfficialUrl(url)) return "공식 주소 미확인";
+        var uri = new Uri(url!);
+        return uri.Host + uri.AbsolutePath[..Math.Min(uri.AbsolutePath.Length, 120)];
+    }
+
     private static string CanonicalUrl(string? url)
     {
         if (!IsOfficialUrl(url)) return "";
@@ -456,9 +465,33 @@ internal static class MyListingsImport
   const pageUrl=location.href;
   const fail=(error,loginRequired=false,isEmptyList=false) =>
     ({error,pageUrl,loginRequired,isEmptyList,listings:[],nextPageUrls:[]});
-  if (!official(pageUrl) || !ownPath(location.pathname))
-    return fail('내 판매·구매 등록물품 관리 페이지가 아닙니다. 로그인 상태를 확인하세요.',
-      /login|member|auth|signin/i.test(location.pathname));
+  // A same-origin SPA/MyRoom route change does not prove a logout. Recognize
+  // only an explicit official auth path or a visible first-party login form.
+  const hasVisibleLoginForm=()=>{
+    const docs=[document],seen=new Set(docs);
+    for(let i=0;i<docs.length&&i<5;i++)for(const frame of docs[i].querySelectorAll('iframe,frame')){
+      try{
+        if(!frame.getClientRects().length||!frame.contentDocument||
+           seen.has(frame.contentDocument))continue;
+        const u=new URL(frame.contentDocument.location.href,pageUrl);
+        if(!official(u.href))continue;
+        seen.add(frame.contentDocument);docs.push(frame.contentDocument);
+      }catch{}
+    }
+    return docs.some(d=>{
+      const pw=[...d.querySelectorAll('input[type="password"]')]
+        .some(x=>x.getClientRects().length&&!x.disabled);
+      const submit=[...d.querySelectorAll('button,input[type="submit"]')]
+        .some(x=>x.getClientRects().length&&
+          /로그인|log\s*in|sign\s*in/i.test(clip(x.textContent||x.value,80)));
+      return pw&&submit;
+    });
+  };
+  if(!official(pageUrl))return fail('공식 사이트 화면이 아닙니다.');
+  if(!ownPath(location.pathname))
+    return fail('공식 관리목록 경로가 변경되었거나 다른 화면이 표시됩니다.',
+      /\/(?:login|sign-?in|auth)(?:\/|\.|$)|\/member\/(?:login|sign)/i.test(location.pathname) ||
+      hasVisibleLoginForm());
   const side=/\/buy\//i.test(location.pathname) ? '구매':'판매';
   // MyRoom has several table/card layouts. Headers are often absent even
   // though the values appear in data-* attributes or labelled descendants.
