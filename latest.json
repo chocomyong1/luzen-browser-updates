@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.73",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.73/LuzenBrowser_22.3.73_BinaryUpdate.zip",
-  "sha256": "a44757248a82f60bd46635d149155f2123c3fab9bc448251b7cfb9dd033b44ac",
+  "version": "22.3.74",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.74/LuzenBrowser_22.3.74_BinaryUpdate.zip",
+  "sha256": "f0c0dc9ce080aa2bef35960e3059f93ebc9dbe6383aac608df14b9d9afa3cb56",
   "format": "binary",
-  "releaseNotes": "사이트 개편 대응: A·B·C별 기존 WebView 세션 그대로 로그인 화면을 표시해 직접 인증 가능. 자동등록 일시정지·자동 로그인 경쟁 차단, 실제 사이트 화면 경로 진단, 공식 현재 홈페이지 이용. 본인 관리목록/등록번호 확인 전 자동 재등록은 허용하지 않음."
+  "releaseNotes": "사이트 개편으로 삭제된 buy_regist.html 관리목록 대신 실제 내 구매/판매 등록글 화면을 본인 등록번호로 확인해 새 주소로 기억합니다. A/B/C 직접 로그인 창에 내 구매글/판매글 위치 저장 버튼 추가, 목록 조회·재등록 검증에 저장된 경로 적용. 404/비로그인/불명확 화면은 자동등록 불가."
 }
