@@ -708,9 +708,12 @@ internal sealed partial class AutomationForm
     private sealed class OwnedListConnectivityPendingException : Exception
     {
         public bool TransportFailure { get; }
-        public OwnedListConnectivityPendingException(string message, bool transportFailure = false) : base(message)
+        public bool SiteStructureChanged { get; }
+        public OwnedListConnectivityPendingException(string message,
+            bool transportFailure = false, bool siteStructureChanged = false) : base(message)
         {
             TransportFailure = transportFailure;
+            SiteStructureChanged = siteStructureChanged;
         }
     }
 
@@ -739,10 +742,15 @@ internal sealed partial class AutomationForm
                 {
                     verifiedReads = 0;
                     if (++wrongPageReads >= 2)
-                        // A temporarily replaced SPA/document is not proof
-                        // of logout. Only an actual login form (above) proves
-                        // an authentication redirect.
+                    {
+                        // A changed SPA route is NOT a login redirect.
+                        // Never log its query (may contain account tokens).
+                        AppendLog($"{_system} 관리목록 경로 변경 감지 · 예상: " +
+                            MyListingsImport.SafeOfficialPath(url) + " · 표시: " +
+                            MyListingsImport.SafeOfficialPath(page.PageUrl) +
+                            " · 자동등록 미제출");
                         return OwnedListPageReadiness.NotRendered;
+                    }
                     continue;
                 }
                 wrongPageReads = 0;
@@ -773,6 +781,8 @@ internal sealed partial class AutomationForm
         bool expectOwnedList = MyListingsImport.IsOwnedListUrl(url);
         string lastError = "확인되지 않음";
         bool sawOfficialRedirect = false;
+        bool sawSiteStructureMismatch = false;
+        string observedSitePath = "";
         bool sawTransportFailure = false;
         bool sawUnrenderedList = false;
         // A different navigation (for example a login redirect) may finish
@@ -840,10 +850,30 @@ internal sealed partial class AutomationForm
                         string.Equals(arrivedUri.Query, requestedUri.Query, StringComparison.Ordinal)) return;
                     else
                     {
-                        // A successful redirect to a login/home page is not a
-                        // successful navigation to the management list.
-                        sawOfficialRedirect = true;
-                        lastError = "관리목록 대신 로그인·시작 화면으로 이동함 (제출하지 않음)";
+                        // A site redesign may redirect a legacy MyRoom path
+                        // to a different first-party route. That is NOT proof
+                        // of logout. Only a genuine visible login form may
+                        // enter the credential recovery lane.
+                        bool actualLogin = false;
+                        try
+                        {
+                            string raw = await _web.CoreWebView2.ExecuteScriptAsync(
+                                MyListingsImport.ExtractPageScript);
+                            actualLogin = MyListingsImport.DecodePage(raw).LoginRequired;
+                        }
+                        catch (Exception) { /* unknown page remains no-submit */ }
+                        if (actualLogin)
+                        {
+                            sawOfficialRedirect = true;
+                            lastError = "공식 로그인폼 확인됨 · 제출하지 않음";
+                        }
+                        else
+                        {
+                            sawSiteStructureMismatch = true;
+                            observedSitePath = MyListingsImport.SafeOfficialPath(arrived);
+                            lastError = "공식 관리목록 주소 변경/화면 구조 미확인: " +
+                                observedSitePath + " (제출하지 않음)";
+                        }
                     }
                 }
                 else
@@ -891,7 +921,12 @@ internal sealed partial class AutomationForm
         }
         if (sawOfficialRedirect)
             throw new OwnedListLoginPendingException(
-                "로그인 전환 중 관리목록에 접근하지 못했습니다. 제출하지 않았으며 잠시 후 다시 조회합니다.");
+                "실제 로그인폼이 표시되어 관리목록 접근이 차단됐습니다. 제출하지 않았습니다.");
+        if (expectOwnedList && sawSiteStructureMismatch)
+            throw new OwnedListConnectivityPendingException(
+                "공식 관리목록 주소/화면 변경이 의심됩니다. 요청: " +
+                MyListingsImport.SafeOfficialPath(url) + " · 표시: " + observedSitePath +
+                " · 등록·재등록 제출 중단", siteStructureChanged: true);
         if (expectOwnedList && sawTransportFailure)
             throw new OwnedListConnectivityPendingException(
                 (_system == "B" ? "B VPN을 통한 " : _system + "의 ") +
