@@ -142,25 +142,14 @@ internal sealed partial class AutomationForm
         {
             if (!_config.ConnectionOutageAlertSent)
                 NotifyAutomationIssue(category, details);
-            // A verified independent B route can still have a stuck WebView2
-            // sign-in/OWN-list session. At this point TWO read-only attempts
-            // have failed, after the normal B-only login/proxy recovery path.
-            // Ask the host to perform its safe save/pause/relaunch procedure.
-            // An unverified VPN route or a manual authentication challenge
-            // must NEVER force a whole-app relaunch.
-            bool verifiedRoute = DualSystemNetwork.IsRouteVerified("B");
-            bool manualAuthRequired = _autoLogin?.RequiresManualVerification == true;
-            bool accountReady = _autoLogin?.HasConfiguredAutoLogin == true;
-            bool authNavigationSettled = _autoLogin?.RecoveryHomepageCoolingDown != true;
-            bool repeatedOwnListFailure = _system == "B" &&
-                verifiedRoute && !manualAuthRequired && !_siteStructureSuspected &&
-                accountReady && authNavigationSettled &&
-                (kind == "login" || kind == "B VPN");
-            // Preserve the separate future WebView2-hang recovery signal.
+            // An updated ItemMania management URL or HTML layout is NOT a
+            // crashed browser. Never restart A/B/C because B cannot read the
+            // legacy own-list endpoint or its login redirect.
+            // Only a separately verified WebView2 process hang may relaunch.
             bool browserHung = _system == "B" && !_siteStructureSuspected &&
                 kind == "browser-hang" &&
                 _failedConnectionRecoveryProbes >= 6;
-            if (repeatedOwnListFailure || browserHung)
+            if (browserHung)
                 PersistentLoginRecoveryFailed?.Invoke();
         }
     }
@@ -233,7 +222,7 @@ internal sealed partial class AutomationForm
                   "\n제출: 없음 · 2분마다 자동 재확인" +
                   (_system == "B" && DualSystemNetwork.IsRouteVerified("B") &&
                    _autoLogin?.RequiresManualVerification != true
-                      ? "\n조치: 관리목록 복구 실패 시 작업 저장 후 안전 자동 재실행 시도"
+                      ? "\n조치: 관리목록 구조 확인 실패 · 프로그램 전체 재시작 없이 조회만 재확인"
                       : "\n조치: 해당 시스템 로그인·VPN 또는 추가 인증 확인")
                 : category == "제출 결과 확인 필요"
                 ? "\n상태: 해당 물품만 재제출 보류 · 사이트 등록 결과 확인 필요"
