@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.70",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.70/LuzenBrowser_22.3.70_BinaryUpdate.zip",
-  "sha256": "b1df453910660385070e11324ff67d9a22d6d8eae15838e7f933f1b69c0a8ad4",
+  "version": "22.3.71",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.71/LuzenBrowser_22.3.71_BinaryUpdate.zip",
+  "sha256": "7dedcea1edbe27a42bde042b48a427d067087dbd97535d1f10631130b0b814b1",
   "format": "binary",
-  "releaseNotes": "아이템매니아 관리목록 경로·DOM 변경 시 로그인 장애로 오인하던 오류 수정. 실제 로그인폼/사이트 레이아웃/VPN 장애를 구분하고 변경된 공식 경로만 안전하게 기록. 확인되지 않은 경로로 등록/재등록 금지, B 자동 재시작 반복 방지. 사이트 실화면 변경 여부는 읽기 전용 진단으로 확인."
+  "releaseNotes": "사이트 개편 대응 진단: 공식 홈페이지에서 로그인 링크만 보이는 비로그인 상태를 구분하고, A·B 관리목록 확인 실패 시 실제 WebView 경로·표·등록번호 속성 행·메뉴 경로를 개인 정보 없이 오류 로그에 자동 기록. 확인되지 않은 새 주소로 등록·재등록하지 않음."
 }
