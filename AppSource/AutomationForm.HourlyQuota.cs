@@ -115,6 +115,7 @@ internal sealed partial class AutomationForm
     // Only called after an authenticated OWN-list page was verified.
     private void ConnectionRecoverySucceeded()
     {
+        _siteStructureSuspected = false;
         ResetConnectionRecoveryProbes();
         if (!_config.ConnectionOutageAlertSent) return;
         _config.ConnectionOutageAlertSent = false;
@@ -152,11 +153,12 @@ internal sealed partial class AutomationForm
             bool accountReady = _autoLogin?.HasConfiguredAutoLogin == true;
             bool authNavigationSettled = _autoLogin?.RecoveryHomepageCoolingDown != true;
             bool repeatedOwnListFailure = _system == "B" &&
-                verifiedRoute && !manualAuthRequired &&
+                verifiedRoute && !manualAuthRequired && !_siteStructureSuspected &&
                 accountReady && authNavigationSettled &&
                 (kind == "login" || kind == "B VPN");
             // Preserve the separate future WebView2-hang recovery signal.
-            bool browserHung = _system == "B" && kind == "browser-hang" &&
+            bool browserHung = _system == "B" && !_siteStructureSuspected &&
+                kind == "browser-hang" &&
                 _failedConnectionRecoveryProbes >= 6;
             if (repeatedOwnListFailure || browserHung)
                 PersistentLoginRecoveryFailed?.Invoke();
