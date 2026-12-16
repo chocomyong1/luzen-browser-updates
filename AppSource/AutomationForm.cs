@@ -110,6 +110,9 @@ internal sealed partial class AutomationForm : Form
     // login. Do not make dozens of jobs race the same background sign-in.
     private DateTime _loginRecoveryPauseUntilUtc = DateTime.MinValue;
     private bool _loginRecoveryRecheckRunning;
+    // A redirected/changed official MyRoom route is not evidence of logout.
+    // Hold all submissions until the authenticated OWN-list DOM is verified.
+    private bool _siteStructureSuspected;
     private DateTime _ownedListRecoveryUtc = DateTime.MinValue;
     private bool _ownedListRecoveryRecheckRunning;
     private CancellationTokenSource? _ownedListRecoveryRun;
@@ -1036,7 +1039,9 @@ internal sealed partial class AutomationForm : Form
         int enabled = _jobs.Count(x => x.Enabled);
         int pending = _jobs.Count(x => x.RequiresReview);
         int scheduledPrices = _jobs.Count(x => x.HasVisibleSitePriceRequest);
-        string state = _system == "B" && _schedulerRunning && _bConnectionRecheckRunning
+        string state = _schedulerRunning && _siteStructureSuspected
+            ? "사이트 관리목록 구조 확인 필요" :
+            _system == "B" && _schedulerRunning && _bConnectionRecheckRunning
             ? "B VPN 연결 재확인 중" :
             _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
             ? "사이트 로그인 복구 대기" :
@@ -2597,6 +2602,23 @@ internal sealed partial class AutomationForm : Form
                     ConnectionRecoveryProbeFailed("login", "사이트 로그인 복구 대기", "로그인한 관리목록 표시를 확인하지 못했습니다.");
                 }
             }
+            catch (OwnedListConnectivityPendingException ex) when (ex.SiteStructureChanged && _schedulerRunning)
+            {
+                // Genuine login evidence and unknown site-layout evidence must
+                // take distinct recovery lanes. Never loop credentials or
+                // relaunch B because the official UI changed.
+                _siteStructureSuspected = true;
+                _loginRecoveryPauseUntilUtc = DateTime.MinValue;
+                if (_system == "B")
+                {
+                    _bConnectionRecoveryUtc = DateTime.UtcNow.AddMinutes(3);
+                    _bRepairProxyOnRecovery = false;
+                }
+                else _ownedListRecoveryUtc = DateTime.UtcNow.AddMinutes(3);
+                AppendLog($"{_system} 아이템매니아 관리목록 경로/화면 변경 의심 · " +
+                    "사이트 로그인 복구 반복을 중단하고 읽기 전용 확인만 계속합니다. " + ex.Message);
+                NotifyAutomationIssue("아이템매니아 관리목록 구조 변경 의심", ex.Message);
+            }
             catch (OwnedListConnectivityPendingException ex) when (_system == "B" && ex.TransportFailure && _schedulerRunning)
             {
                 // B's WebView could not reach My Room through its configured
@@ -2714,6 +2736,15 @@ internal sealed partial class AutomationForm : Form
                     ConnectionRecoveryProbeFailed("B VPN", "B VPN 접속 대기", "관리목록 표시를 확인하지 못했습니다.");
                 }
             }
+            catch (OwnedListConnectivityPendingException ex) when (ex.SiteStructureChanged && _schedulerRunning)
+            {
+                _siteStructureSuspected = true;
+                _bRepairProxyOnRecovery = false;
+                _bConnectionRecoveryUtc = DateTime.UtcNow.AddMinutes(3);
+                AppendLog("B VPN IP 검사와 별개로 사이트 관리목록 구조가 변경된 것으로 의심됩니다. " +
+                    "자동등록 미제출 · 실제 표시 경로/등록번호 확인 필요 · " + ex.Message);
+                NotifyAutomationIssue("아이템매니아 관리목록 구조 변경 의심", ex.Message);
+            }
             catch (OwnedListLoginPendingException) when (verifiedBRoute && _schedulerRunning)
             {
                 // The VPN path is verified; a redirect to a login page is
@@ -2767,6 +2798,13 @@ internal sealed partial class AutomationForm : Form
                     AppendLog($"{_system} 관리목록이 아직 표시되지 않아 2분 더 대기합니다. 제출 없음.");
                     ConnectionRecoveryProbeFailed("owned list", "관리목록 복구 대기", "본인 관리목록 표시를 확인하지 못했습니다.");
                 }
+            }
+            catch (OwnedListConnectivityPendingException ex) when (ex.SiteStructureChanged && _schedulerRunning)
+            {
+                _siteStructureSuspected = true;
+                _ownedListRecoveryUtc = DateTime.UtcNow.AddMinutes(3);
+                AppendLog($"{_system} 관리목록 사이트 화면/경로 변경 의심 · 조회만 재확인 · " + ex.Message);
+                NotifyAutomationIssue("아이템매니아 관리목록 구조 변경 의심", ex.Message);
             }
             catch (OperationCanceledException) when (check.IsCancellationRequested)
             {
@@ -2926,9 +2964,12 @@ internal sealed partial class AutomationForm : Form
             {
                 if (++otherPageReads >= 3)
                 {
-                    _autoLogin?.ObserveOwnedListLoginRedirect();
-                    if (_autoLogin is not null) await _autoLogin.TryLoginAsync();
-                    throw new OwnedListLoginPendingException("관리목록이 아닌 화면으로 이동했습니다. 로그인 복구가 필요합니다 (미제출).");
+                    throw new OwnedListConnectivityPendingException(
+                        "관리목록 요청 이후 공식 화면 경로가 변경됐습니다. 예상 " +
+                        MyListingsImport.SafeOfficialPath(url) + ", 표시 " +
+                        MyListingsImport.SafeOfficialPath(page.PageUrl) +
+                        " · 로그인 확증 없음 · 제출하지 않음",
+                        siteStructureChanged: true);
                 }
                 continue;
             }
@@ -3315,26 +3356,32 @@ internal sealed partial class AutomationForm : Form
         }
         catch (OwnedListConnectivityPendingException ex) when (!submitted && _system != "B")
         {
+            if (ex.SiteStructureChanged) _siteStructureSuspected = true;
             // A/C must not turn one unrendered OWN list into dozens of
             // failures across otherwise unrelated servers. Do not mark a
             // submission attempt, disable the job, or change its identity.
             _ownedListRecoveryUtc = DateTime.UtcNow.AddSeconds(90);
             BeginConnectionRecovery("owned list");
             job.NextDueUtc = _ownedListRecoveryUtc;
-            job.LastStatus = "관리목록 표시 복구 대기 (미제출)";
+            job.LastStatus = ex.SiteStructureChanged
+                ? "사이트 관리목록 구조 확인 필요 (미제출)"
+                : "관리목록 표시 복구 대기 (미제출)";
             AppendLog($"{_system} 관리목록 복구 대기: {job.Server} · {job.ListingNumber} · " + ex.Message);
             AppendLog($"{_system} 자동등록 전체를 90초 기다렸다가 본인 관리목록이 표시되는지 읽기 전용으로 검사합니다. 제출 없음.");
             // Do not alert on a single unrendered management page.
         }
         catch (OwnedListConnectivityPendingException ex) when (!submitted && _system == "B")
         {
+            if (ex.SiteStructureChanged) _siteStructureSuspected = true;
             // HTTP 0 or an unrendered own-list is not a failed submission.
             // Pause *all B jobs* before doing a read-only VPN/IP recheck.
             _bConnectionRecoveryUtc = DateTime.UtcNow.AddSeconds(90);
             _bRepairProxyOnRecovery = ex.TransportFailure;
             BeginConnectionRecovery("B VPN");
             job.NextDueUtc = _bConnectionRecoveryUtc;
-            job.LastStatus = "B VPN·관리목록 연결 재확인 대기 (미제출)";
+            job.LastStatus = ex.SiteStructureChanged
+                ? "사이트 관리목록 구조 확인 필요 (미제출)"
+                : "B VPN·관리목록 연결 재확인 대기 (미제출)";
             AppendLog($"B {(ex.TransportFailure ? "네트워크 연결" : "관리목록 표시")} 대기: {job.Server} · " +
                 "90초 후 안전 재확인 (미제출) · A는 계속 실행");
             // A short VPN/login handoff should not flood Telegram.
@@ -3541,8 +3588,10 @@ internal sealed partial class AutomationForm : Form
                 if (row.Message.Contains("관리 목록에 로그인해야 합니다", StringComparison.Ordinal))
                     throw new OwnedListLoginPendingException("관리 목록이 로그인 화면을 표시합니다. 사이트 로그인을 재확인합니다.");
                 if (IsUnexpectedOwnedListPageError(row))
-                    throw new OwnedListLoginPendingException(
-                        "관리목록 대신 다른 화면으로 이동했습니다. 사이트 로그인 상태를 복구합니다 (미제출).");
+                    throw new OwnedListConnectivityPendingException(
+                        "공식 관리목록 대신 다른 화면이 표시됩니다. 로그인폼이 확인되지 않아 " +
+                        "사이트 변경으로 분류하고 재등록을 차단합니다.",
+                        siteStructureChanged: true);
                 if (IsTransientOwnedListPageError(row))
                     throw new OwnedListConnectivityPendingException(
                         "내 등록글 관리목록이 정상 표시되지 않았습니다. 연결과 화면 로딩을 재확인합니다. " + row.Message);
