@@ -927,6 +927,11 @@ internal sealed partial class AutomationForm
                 "공식 관리목록 주소/화면 변경이 의심됩니다. 요청: " +
                 MyListingsImport.SafeOfficialPath(url) + " · 표시: " + observedSitePath +
                 " · 등록·재등록 제출 중단", siteStructureChanged: true);
+        if (expectOwnedList && sawUnrenderedList && !sawTransportFailure)
+            throw new OwnedListConnectivityPendingException(
+                "공식 관리목록 주소는 열렸지만 변경된 화면에서 등록번호 행을 인식하지 못했습니다. " +
+                "등록하지 않으며 읽기 전용 화면 확인이 필요합니다.",
+                siteStructureChanged: true);
         if (expectOwnedList && sawTransportFailure)
             throw new OwnedListConnectivityPendingException(
                 (_system == "B" ? "B VPN을 통한 " : _system + "의 ") +
