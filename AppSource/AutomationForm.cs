@@ -2617,9 +2617,17 @@ internal sealed partial class AutomationForm : Form
                     {
                         bool attempted = await _autoLogin.RecoverOfficialSessionAsync(loginCheck.Token);
                         if (attempted)
-                            AppendLog($"{_system} 공식 로그인 홈 경유 복구 시도 · 다음 관리목록 확인 대기");
+                        {
+                            // A first-party login request is not evidence of
+                            // failure. Verify the OWN list again in 15 seconds.
+                            // Do not add a B relaunch failure for this handoff.
+                            _loginRecoveryPauseUntilUtc = DateTime.UtcNow.AddSeconds(15);
+                            AppendLog($"{_system} 공식 로그인 복구 시도 · 15초 후 관리목록 인증 재확인 (미제출)");
+                        }
                         else if (_autoLogin.RequiresManualVerification)
                             AppendLog($"{_system} 추가 인증 필요 · 자동 로그인 반복/등록 제출을 중단했습니다.");
+                        else if (!_autoLogin.HasConfiguredAutoLogin)
+                            AppendLog($"{_system} 저장된 사이트 계정 또는 자동 로그인 설정 확인 필요 · 제출 없음");
                     }
                     catch (OperationCanceledException) when (loginCheck.IsCancellationRequested)
                     {
@@ -2631,8 +2639,15 @@ internal sealed partial class AutomationForm : Form
                     }
                 }
                 if (_schedulerRunning)
-                    ConnectionRecoveryProbeFailed("login", "사이트 로그인 복구 대기",
-                        "로그인 복구를 시도했으나 인증된 관리목록은 아직 확인되지 않았습니다.");
+                {
+                    // Do not count a recently opened login page as a failed
+                    // readback. Only later verified failures may restart B.
+                    if (_autoLogin?.RecoveryHomepageCoolingDown == true)
+                        AppendLog($"{_system} 로그인 화면 전환 안정화 대기 · 추가 제출/프로그램 재시작 없음");
+                    else
+                        ConnectionRecoveryProbeFailed("login", "사이트 로그인 복구 대기",
+                            "인증된 관리목록을 아직 확인하지 못했습니다. 계정 설정 또는 추가 인증을 확인하세요.");
+                }
             }
             catch (OperationCanceledException) when (loginCheck.IsCancellationRequested)
             {
