@@ -30,7 +30,8 @@ internal static class SiteLayoutProbe
           const official=u=>{try{
             const x=new URL(u,location.href);
             return x.protocol==='https:' &&
-              (x.hostname==='itemmania.com'||x.hostname.endsWith('.itemmania.com'));
+              (x.hostname==='itemmania.com'||x.hostname.endsWith('.itemmania.com')||
+               x.hostname==='itemmania.net'||x.hostname.endsWith('.itemmania.net'));
           }catch{return false}};
           if(!official(location.href))return null;
           const safe=u=>{try{
