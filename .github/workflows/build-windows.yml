@@ -22,7 +22,8 @@ permissions:
 
 # Cancel superseded builds so old versions cannot overwrite the newest feed.
 concurrency:
-  group: vanta-release-${{ github.ref }}
+  # Isolate this release from an older Windows runner stuck during cancellation.
+  group: vanta-release-${{ github.ref }}-v22.3.69
   cancel-in-progress: true
 
 jobs:
