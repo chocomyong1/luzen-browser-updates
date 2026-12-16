@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.69",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.69/LuzenBrowser_22.3.69_BinaryUpdate.zip",
-  "sha256": "6b18b7c8421342853dde48b0807fb7df681309cc4c7b32d52b5ded4af8814fa3",
+  "version": "22.3.70",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.70/LuzenBrowser_22.3.70_BinaryUpdate.zip",
+  "sha256": "b1df453910660385070e11324ff67d9a22d6d8eae15838e7f933f1b69c0a8ad4",
   "format": "binary",
-  "releaseNotes": "A·B 사이트 로그인 복구: 공식 로그인 페이지 시도 후 15초 관리목록 재확인, 로그인 진행 중 B 재실행 차단, 추가 인증/계정 설정 상태 구분. 인증된 본인 등록글 확인 전 제출 없음."
+  "releaseNotes": "아이템매니아 관리목록 경로·DOM 변경 시 로그인 장애로 오인하던 오류 수정. 실제 로그인폼/사이트 레이아웃/VPN 장애를 구분하고 변경된 공식 경로만 안전하게 기록. 확인되지 않은 경로로 등록/재등록 금지, B 자동 재시작 반복 방지. 사이트 실화면 변경 여부는 읽기 전용 진단으로 확인."
 }
