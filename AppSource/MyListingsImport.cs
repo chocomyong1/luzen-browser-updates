@@ -141,19 +141,28 @@ internal static class MyListingsImport
 {
     // Verified on the ItemMania homepage's official "마이룸" navigation (2026-11-14).
     // Do not guess account-private endpoints or ask the user to paste URLs.
-    public const string MyRoomHome = "https://www.itemmania.com/myroom/";
-    public const string SellListingsUrl = "https://www.itemmania.com/myroom/sell/sell_regist.html";
-    public const string BuyListingsUrl = "https://www.itemmania.com/myroom/buy/buy_regist.html";
+    // Keep obsolete paths as read-only compatibility references. New URLs
+    // are learned ONLY after the owner verifies a live page with a known ID.
+    public const string MyRoomHome = "https://www.itemmania.net/";
+    public const string LegacySellListingsUrl = "https://www.itemmania.com/myroom/sell/sell_regist.html";
+    public const string LegacyBuyListingsUrl = "https://www.itemmania.com/myroom/buy/buy_regist.html";
+    public static string SellListingsUrl => SiteOwnedRoutes.SellUrl is { Length: > 0 } updated
+        ? updated : LegacySellListingsUrl;
+    public static string BuyListingsUrl => SiteOwnedRoutes.BuyUrl is { Length: > 0 } updated
+        ? updated : LegacyBuyListingsUrl;
 
-    public static bool IsSellListUrl(string? url) => IsOwnedListUrl(url) &&
-        new Uri(url!).AbsolutePath.Equals("/myroom/sell/sell_regist.html", StringComparison.OrdinalIgnoreCase);
+    public static bool IsSellListUrl(string? url) =>
+        SiteOwnedRoutes.Matches(url, true) ||
+        (IsOfficialUrl(url) && new Uri(url!).AbsolutePath.Equals(
+            "/myroom/sell/sell_regist.html", StringComparison.OrdinalIgnoreCase));
 
     public static bool IsOwnedListUrl(string? url)
     {
         if (!IsOfficialUrl(url)) return false;
         var path = new Uri(url!).AbsolutePath;
         return path.Equals("/myroom/sell/sell_regist.html", StringComparison.OrdinalIgnoreCase) ||
-               path.Equals("/myroom/buy/buy_regist.html", StringComparison.OrdinalIgnoreCase);
+               path.Equals("/myroom/buy/buy_regist.html", StringComparison.OrdinalIgnoreCase) ||
+               SiteOwnedRoutes.Matches(url, true) || SiteOwnedRoutes.Matches(url, false);
     }
 
 
@@ -463,7 +472,11 @@ internal static class MyListingsImport
   const clean = s => norm(s).replace(/[\s:*：()]/g,'');
   const official = u => { try { const x=new URL(u,location.href); return x.protocol==='https:' &&
     (x.hostname==='itemmania.com'||x.hostname.endsWith('.itemmania.com')||x.hostname==='itemmania.net'||x.hostname.endsWith('.itemmania.net')); } catch { return false; } };
-  const ownPath = p => /^\/myroom\/(sell\/sell_regist|buy\/buy_regist)\.html$/i.test(p);
+  const approvedManagedPaths=[]; // APPROVED_MANAGED_PATHS
+  const approvedBuyPath=''; // APPROVED_BUY_PATH
+  const approvedSellPath=''; // APPROVED_SELL_PATH
+  const ownPath = p => /^\/myroom\/(sell\/sell_regist|buy\/buy_regist)\.html$/i.test(p) ||
+    approvedManagedPaths.includes(p);
   const pageUrl=location.href;
   const fail=(error,loginRequired=false,isEmptyList=false) =>
     ({error,pageUrl,loginRequired,isEmptyList,listings:[],nextPageUrls:[]});
@@ -508,7 +521,9 @@ internal static class MyListingsImport
     return fail('공식 관리목록 경로가 변경되었거나 다른 화면이 표시됩니다.',
       /\/(?:login|sign-?in|auth)(?:\/|\.|$)|\/member\/(?:login|sign)/i.test(location.pathname) ||
       hasVisibleLoginForm() || signedOutHomepage());
-  const side=/\/buy\//i.test(location.pathname) ? '구매':'판매';
+  const side=approvedBuyPath===location.pathname && approvedBuyPath.length ? '구매' :
+    approvedSellPath===location.pathname && approvedSellPath.length ? '판매' :
+    /\/buy\//i.test(location.pathname) ? '구매':'판매';
   // MyRoom has several table/card layouts. Headers are often absent even
   // though the values appear in data-* attributes or labelled descendants.
   // Only read explicit field labels/attributes; do NOT guess a price or qty.
@@ -826,6 +841,21 @@ internal static class MyListingsImport
     listings,nextPageUrls:nextPageUrls.slice(0,60),hasUnresolvedPagination};
 })()
 """;
+    // Dynamic known management paths are injected only from paths verified
+    // against an actual owner listing ID. Unmodified script remains valid
+    // offline in legacy DOM regression tests.
+    public static string BuildExtractPageScript() =>
+        ExtractPageScript
+            .Replace("[]; // APPROVED_MANAGED_PATHS",
+                JsonSerializer.Serialize(SiteOwnedRoutes.KnownPaths()) + "; // APPROVED_MANAGED_PATHS",
+                StringComparison.Ordinal)
+            .Replace("''; // APPROVED_BUY_PATH",
+                JsonSerializer.Serialize(SiteOwnedRoutes.BuyPath) + "; // APPROVED_BUY_PATH",
+                StringComparison.Ordinal)
+            .Replace("''; // APPROVED_SELL_PATH",
+                JsonSerializer.Serialize(SiteOwnedRoutes.SellPath) + "; // APPROVED_SELL_PATH",
+                StringComparison.Ordinal);
+
 
     // Only detail links that are confirmed to point to THIS listing can be
     // opened to fill missing values. Never invent a URL from a registration ID.
