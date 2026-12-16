@@ -22,6 +22,9 @@ internal static class SiteLayoutProbe
         public int Rows { get; set; }
         public int IdBoundRows { get; set; }
         public int RepostControls { get; set; }
+        public int RegisteredLinks { get; set; }
+        public int NumberTextMatches { get; set; }
+        public List<string> CardShape { get; set; } = new();
         public List<string> MenuPaths { get; set; } = new();
     }
 
@@ -65,7 +68,25 @@ internal static class SiteLayoutProbe
             || /myroom|manage|mylist|registration/i.test(e.getAttribute('href')||''))
             .map(e=>safe(e.getAttribute('href'))).filter(Boolean))].slice(0,8);
           const rows=docs.flatMap(d=>[...d.querySelectorAll('tr,li[data-tid],article[data-tid], [data-listing-id]')]);
+          const registeredLink=e=>{
+            try{const u=new URL(e.getAttribute('href'),location.href);
+              return official(u.href)&&/^\/myroom\/(buy|sell)\/registered\/\d{8,20}\/?$/i.test(u.pathname);
+            }catch{return false}};
+          const repostSelector='[data-desc="재등록"],[class*="reregist"],button[aria-label*="재등록"]';
+          const reposts=docs.flatMap(d=>[...d.querySelectorAll(repostSelector)]).filter(visible);
+          const first=reposts[0],cardShape=[];
+          // Only tag names and numeric counts; no raw text, class names,
+          // actual registration IDs, DOM attributes or account information.
+          for(let e=first,depth=0;e&&depth<7;e=e.parentElement,depth++){
+            if(/^(BODY|HTML)$/i.test(e.tagName))break;
+            const details=[...e.querySelectorAll('a[href]')].filter(registeredLink).length;
+            const idText=(String(e.innerText||'').match(/\b\d{16}\b/g)||[]).length;
+            cardShape.push(e.tagName+':link='+details+',num='+idText+',repost='+e.querySelectorAll(repostSelector).length);
+          }
           return {path:safe(location.href),passwordForm,loginLink,logoutLink,
+            registeredLinks:links.filter(registeredLink).length,
+            numberTextMatches:docs.reduce((n,d)=>n+(String(d.body?.innerText||'').match(/\b\d{16}\b/g)||[]).length,0),
+            cardShape,
             tables:docs.reduce((n,d)=>n+d.querySelectorAll('table').length,0),
             rows:rows.length,
             idBoundRows:rows.filter(row=>row.hasAttribute?.('data-tid')||
@@ -98,6 +119,8 @@ internal static class SiteLayoutProbe
                 $"· 표 {Math.Min(data.Tables, 999)} · 행 {Math.Min(data.Rows, 9999)} " +
                 $"· 등록번호 속성 행 {Math.Min(data.IdBoundRows, 9999)} " +
                 $"· 재등록 컨트롤 {Math.Min(data.RepostControls, 9999)} " +
+                $"· 상세 등록번호 링크 {Math.Min(data.RegisteredLinks, 9999)} · 화면 번호형 텍스트 {Math.Min(data.NumberTextMatches, 9999)} " +
+                $"· 카드 구조 [{string.Join(" / ", data.CardShape.Take(7))}] " +
                 $"· 공식 관리 메뉴 경로 [{string.Join(" / ", menu)}] · 계정/등록번호/비밀번호 미수집";
         }
         catch (Exception ex)
@@ -106,3 +129,4 @@ internal static class SiteLayoutProbe
         }
     }
 }
+

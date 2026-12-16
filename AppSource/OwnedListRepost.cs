@@ -145,6 +145,24 @@ internal static class OwnedListRepost
           return m && m[1].toLowerCase()===pageSide ? m[2] : '';
         }catch{return ''}
       };
+      // A plain DIV card is acceptable only when a first-party detail link
+      // proves the exact registration ID and a single explicit repost control
+      // is contained in its smallest verified ancestor.
+      const cardControls='button,a,[role="button"],[data-desc],[aria-label],[class*="reregist"]';
+      const explicitRepost=e=>names(e).some(v=>repostWords.test(v)) ||
+        /(?:^|\s)reregist(?:\s|$)/.test(className(e));
+      const plainCard=(link,id)=>{
+        for(let parent=link.parentElement,depth=0;parent&&depth<9;parent=parent.parentElement,depth++){
+          if(/^(BODY|HTML|MAIN)$/i.test(parent.tagName)||parent.querySelectorAll('*').length>250)break;
+          const ids=new Set([...parent.querySelectorAll('a[href]')]
+            .map(l=>registeredDetailId(l.getAttribute('href'))).filter(Boolean));
+          if(ids.size>1)break;
+          if(ids.size===1&&ids.has(id)&&
+             [...parent.querySelectorAll(cardControls)].filter(e=>visible(e)&&explicitRepost(e)).length===1)
+            return parent;
+        }
+        return null;
+      };
       const matching=[];const candidateRows=new Set();
       let numberRows=0,titleRows=0,unsafeNumberRows=0;
       const rowProblems=[];
@@ -157,7 +175,7 @@ internal static class OwnedListRepost
         }
         for(const link of d.querySelectorAll('a[href]')){
           if(registeredDetailId(link.getAttribute('href'))!==arg.number)continue;
-          const row=link.closest?.('tr,li,article,[data-tid],[data-listing-id],[data-goods-id],[data-trade-id]');
+          const row=link.closest?.('tr,li,article,[data-tid],[data-listing-id],[data-goods-id],[data-trade-id]') || plainCard(link,arg.number);
           if(row)candidateRows.add(row);
         }
         for(const el of d.querySelectorAll('a[onclick],button[onclick],input[onclick]')){

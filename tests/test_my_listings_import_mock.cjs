@@ -118,3 +118,26 @@ assert.deepEqual(Array.from(pagination.nextPageUrls),
 assert.equal(pagination.hasUnresolvedPagination,true,
   'A JavaScript-only next group must not be silently considered a complete scan');
 console.log('PASS ItemMania imported rows + accessible pagination link and unresolved JS next group');
+
+// New list is a plain DIV card with an exact detail URL and one action, not a table.
+{
+  const route='/myroom/buy/registered', id='2026112100123456';
+  const a=fakeEl('A','9레벨 보석 구매',{href:route+'/'+id});
+  const action=fakeEl('BUTTON','',{ 'aria-label':'재등록' });
+  const card=fakeEl('DIV','9레벨 보석 구매',{},[a,action]);
+  a.closest=()=>null;a.parentElement=card;
+  card.querySelectorAll=q=>q==='*'?[a,action]:q==='a[href]'?[a]:
+    q==='button,a,[role="button"],[data-desc],[aria-label],[class*="reregist"]'?[a,action]:
+    q==='a[href],a[onclick],button[onclick],input[name]'?[a]:q==='a,button,[data-url],[data-href]'?[a,action]:[];
+  const d={title:'등록목록',body:{innerText:card.innerText},querySelector:()=>null,
+    querySelectorAll:q=>q==='a[href]'?[a]:[]};
+  const script=match[1].replace('const approvedManagedPaths=[]','const approvedManagedPaths=['+JSON.stringify(route)+']');
+  const run=()=>vm.runInNewContext(script,{document:d,location:new URL('https://www.itemmania.com'+route),URL});
+  assert.equal(run().listings[0].listingNumber,id);
+  assert.equal(run().listings[0].tradeSide,'구매');
+  const other=fakeEl('A','다른 글',{href:route+'/2026112100999999'});
+  const original=card.querySelectorAll;
+  card.querySelectorAll=q=>q==='a[href]'?[a,other]:original(q);
+  assert.equal(run().listings.length,0);
+  console.log('PASS plain DIV card exact registered detail ID and one repost control; mixed IDs rejected');
+}

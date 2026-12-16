@@ -11,7 +11,7 @@ namespace LuzenBrowserReplica;
 // A further replacement requires a user-opened page with a matching ID.
 internal static class SiteOwnedRoutes
 {
-    public const string CurrentBuyUrl = "https://www.itemmania.com/myroom/buy";
+    public const string CurrentBuyUrl = "https://www.itemmania.com/myroom/buy/registered";
     public const string CurrentSellUrl = "https://www.itemmania.com/myroom/sell";
     // The registered-detail link supplied by the user establishes the
     // new URL family. Accept only these exact list aliases for a redirect;

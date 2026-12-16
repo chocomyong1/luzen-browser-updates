@@ -724,8 +724,8 @@ internal static class MyListingsImport
     return {url:unique(fallback).length===1?unique(fallback)[0]:'',editUrl};
   };
   const listings=[], signatures=new Set();
-  const append=(row, title, header={}, values=[], known={}) => {
-    const id=getId(row);
+  const append=(row, title, header={}, values=[], known={}, verifiedId="") => {
+    const id=verifiedId||getId(row);
     const {url,editUrl}=candidateUrls(row,id);
     title=clip(stripQuantityRange(title),350);
     if(!title || title.length < 2 || (!id && !url)) return;
@@ -819,18 +819,37 @@ internal static class MyListingsImport
       append(row,titleNode.innerText||titleNode.textContent);
     }
   }
-  // A new registered-detail anchor is a read-only ID source even if
-  // there is no legacy data-tid on a card. Only semantic row containers
-  // with one distinct registered ID are read; no parent/whole-list guessing.
+  // A redesigned card may be plain DIVs (no tr, li, article or data-tid).
+  // Find the smallest ancestor holding one exact registered-detail ID and
+  // one explicit repost control. Never select the entire listing collection.
+  const explicitRepost=e=> {
+    const labels=[e.getAttribute?.('aria-label'),e.getAttribute?.('data-desc'),
+      e.getAttribute?.('title'),e.getAttribute?.('data-tooltip'),e.innerText||e.textContent];
+    return labels.some(t=>/^(재등록|재등록하기|다시등록|다시등록하기)$/.test(clean(t))) ||
+      /(?:^|\s)reregist(?:\s|$)/.test(String(e.className||''));
+  };
+  const cardControls='button,a,[role="button"],[data-desc],[aria-label],[class*="reregist"]';
   for(const d of docs) for(const a of d.querySelectorAll('a[href]')){
     const id=registeredDetailId(a.getAttribute('href'));
     if(!id)continue;
-    const row=a.closest?.('tr,li,article,[data-tid],[data-listing-id],[data-goods-id],[data-trade-id]');
+    let row=a.closest?.('tr,li,article,[data-tid],[data-listing-id],[data-goods-id],[data-trade-id]');
+    if(!row){
+      for(let parent=a.parentElement,depth=0;parent&&depth<9;parent=parent.parentElement,depth++){
+        if(/^(BODY|HTML|MAIN)$/i.test(parent.tagName)||parent.querySelectorAll('*').length>250)break;
+        const links=[...parent.querySelectorAll('a[href]')];
+        const ids=new Set(links.map(l=>registeredDetailId(l.getAttribute('href'))).filter(Boolean));
+        if(ids.size>1)break;
+        if(ids.size===1 && ids.has(id) &&
+            [...parent.querySelectorAll(cardControls)].filter(explicitRepost).length===1){
+          row=parent;break;
+        }
+      }
+    }
     if(!row)continue;
     const ids=new Set([...row.querySelectorAll('a[href]')].map(l=>registeredDetailId(l.getAttribute('href'))).filter(Boolean));
     if(ids.size!==1||!ids.has(id))continue;
     const title=clip(a.innerText||a.textContent);
-    if(title && !/^(상세|보기|수정|삭제|재등록)$/.test(title))append(row,title);
+    if(title && !/^(상세|보기|수정|삭제|재등록)$/.test(title))append(row,title,{},[],{},id);
   }
   const nextPageUrls=[];
   const pagerSelector='[class*="paging"],[class*="pagination"],[id*="paging"],[id*="pagination"],.paginate';
