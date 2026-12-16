@@ -179,6 +179,9 @@ internal sealed class ItemManiaAutoLogin : IDisposable
     private int _accountRevision = ItemManiaAccountStore.Revision;
     private bool _checking;
     private bool _disposed;
+    // A user-visible session repair window owns this WebView2 until closed.
+    // Never compete with the user by auto-filling/clicking the redesigned form.
+    internal bool ManualSessionControl { get; set; }
 
     // The login link and the submitted login form can both navigate the same
     // WebView that reposting uses. Give the authentication flow a quiet window
@@ -242,7 +245,7 @@ internal sealed class ItemManiaAutoLogin : IDisposable
 
     public async Task TryLoginAsync()
     {
-        if (_checking || _disposed || _view.IsDisposed || _view.CoreWebView2 is null) return;
+        if (ManualSessionControl || _checking || _disposed || _view.IsDisposed || _view.CoreWebView2 is null) return;
         if (!ItemManiaAccountStore.IsOfficialSite(_view.Source)) return;
         if (_accountRevision != ItemManiaAccountStore.Revision)
         {
