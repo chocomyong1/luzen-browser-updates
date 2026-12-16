@@ -2,6 +2,13 @@ using LuzenBrowserReplica;
 
 namespace LuzenBrowserReplica;
 
+// Offline-only test settings. Production uses its own Windows profile data.
+internal static class Settings
+{
+    public static string UserDirectory { get; } =
+        Path.Combine(Path.GetTempPath(), "vanta-import-offline-tests", Guid.NewGuid().ToString("N"));
+}
+
 internal sealed class ListingJob
 {
     public string Id { get; set; } = "id";
