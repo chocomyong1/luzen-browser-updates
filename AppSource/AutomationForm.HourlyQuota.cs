@@ -149,8 +149,11 @@ internal sealed partial class AutomationForm
             // must NEVER force a whole-app relaunch.
             bool verifiedRoute = DualSystemNetwork.IsRouteVerified("B");
             bool manualAuthRequired = _autoLogin?.RequiresManualVerification == true;
+            bool accountReady = _autoLogin?.HasConfiguredAutoLogin == true;
+            bool authNavigationSettled = _autoLogin?.RecoveryHomepageCoolingDown != true;
             bool repeatedOwnListFailure = _system == "B" &&
                 verifiedRoute && !manualAuthRequired &&
+                accountReady && authNavigationSettled &&
                 (kind == "login" || kind == "B VPN");
             // Preserve the separate future WebView2-hang recovery signal.
             bool browserHung = _system == "B" && kind == "browser-hang" &&
