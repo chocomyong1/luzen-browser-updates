@@ -46,6 +46,8 @@ assert.equal(examine('https://www.itemmania.com/main/main.html',{hiddenLoginFram
 assert.equal(examine('https://www.itemmania.com/main/main.html',{visiblePassword:true}).loginRequired,true);
 assert.equal(examine('https://www.itemmania.com/member/login_form').loginRequired,true);
 assert.equal(examine('https://itemmania.com.evil.example/member/login').loginRequired,false);
+assert.equal(examine('https://www.itemmania.net/myroom/buy/managed-v2?state=private').loginRequired,false);
+assert.equal(examine('https://itemmania.net.evil.example/member/login').loginRequired,false);
 // Never substitute an unverified replacement URL or bypass exact-ID checks.
 assert.match(extract,/public static string SafeOfficialPath/);
 assert.match(extract,/return uri.Host \+ uri.AbsolutePath/);
@@ -56,7 +58,7 @@ assert.match(runner,/catch \(OwnedListConnectivityPendingException ex\) when \(e
 assert.match(runner,/if \(ex.SiteStructureChanged\) _siteStructureSuspected = true/);
 assert.match(runner,/IsUnexpectedOwnedListPageError\(row\)/);
 assert.match(runner,/SafeOfficialPath\(page.PageUrl\)/);
-assert.match(incidents,/verifiedRoute && !manualAuthRequired && !_siteStructureSuspected/);
+assert.doesNotMatch(incidents,/repeatedOwnListFailure/);
 assert.match(incidents,/_siteStructureSuspected = false;/);
 assert.match(indicator,/사이트 관리목록 구조 확인 필요/);
 assert.doesNotMatch(nav,/if \(sawSiteStructureMismatch\)[\s\S]*?\.click\(/);
