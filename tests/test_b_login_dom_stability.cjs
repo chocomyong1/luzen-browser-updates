@@ -24,7 +24,9 @@ assert.doesNotMatch(readiness, /\.click\(|SubmitAsync|Invoke\(/);
 // Proven login redirect is not a VPN disconnect. In particular, a website
 // changing the displayed path must not trigger a WARP reset.
 assert.match(runner, /IsUnexpectedOwnedListPageError\(row\)/);
-assert.match(runner, /throw new OwnedListLoginPendingException\(\s*"관리목록 대신 다른 화면/);
+assert.match(runner, /throw new OwnedListConnectivityPendingException\(\s*"공식 관리목록 대신 다른 화면/);
+assert.match(runner, /siteStructureChanged: true/);
+assert.doesNotMatch(runner, /로그인 복구가 필요합니다 \(미제출\)/);
 assert.match(runner, /_autoLogin\?\.ObserveOwnedListLoginRedirect\(\)/);
 assert.match(login, /public void ObserveOwnedListLoginRedirect\(\)/);
 assert.match(login, /DateTime\.UtcNow - _lastAttemptUtc >= TimeSpan\.FromMinutes\(2\)/);
@@ -33,7 +35,7 @@ assert.match(runner, /_bRepairProxyOnRecovery = ex\.TransportFailure/);
 assert.match(runner, /if \(_bRepairProxyOnRecovery\)/);
 assert.match(runner, /if \(!verifiedBRoute\) _bRepairProxyOnRecovery = true/);
 assert.match(list, /transportFailure: true/);
-assert.match(runner, /관리목록이 아닌 화면으로 이동했습니다\. 로그인 복구가 필요합니다 \(미제출\)/);
+assert.match(runner, /관리목록 요청 이후 공식 화면 경로가 변경됐습니다/);
 
 // A and B profiles remain separated; the route is verified before readback.
 assert.match(runner, /await DualSystemNetwork\.VerifyBRouteAsync\(check\.Token\)/);
