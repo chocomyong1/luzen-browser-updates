@@ -35,6 +35,9 @@ assert.match(vpn, /BeginConnectionRecovery\("login"\)/);
 // A new site action must NEVER be triggered by the recovery branch; only
 // verified own-list readbacks may release the queue.
 assert.match(login, /await VerifyOwnedListReadableAsync\(loginCheck\.Token\)/);
+assert.match(login, /_loginRecoveryPauseUntilUtc = DateTime\.UtcNow\.AddSeconds\(15\)/);
+assert.match(login, /_autoLogin\?\.RecoveryHomepageCoolingDown == true/);
+assert.match(login, /저장된 사이트 계정 또는 자동 로그인 설정 확인 필요/);
 assert.match(vpn, /await VerifyOwnedListReadableAsync\(check\.Token\)/);
 assert.doesNotMatch(login+vpn, /ApplySitePriceAsync\(|ExecuteJobAsync\(|CoreWebView2\.Navigate\(|\.click\(/);
 assert(scheduler.indexOf('if (_loginRecoveryPauseUntilUtc != DateTime.MinValue)') <
