@@ -457,7 +457,7 @@ internal sealed class ItemManiaAutoLogin : IDisposable
         _view.NavigationCompleted += complete;
         try
         {
-            _view.CoreWebView2.Navigate("https://www.itemmania.net/");
+            _view.CoreWebView2.Navigate("https://www.itemmania.com/");
             if (!await arrived.Task.WaitAsync(TimeSpan.FromSeconds(15), token))
             {
                 LastRecoveryDiagnostic = "아이템매니아 공식 홈페이지 이동 실패";
