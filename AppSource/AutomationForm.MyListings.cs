@@ -919,6 +919,14 @@ internal sealed partial class AutomationForm
                 await Task.Delay(attempt == 1 ? 1200 : 2200, token);
             }
         }
+        if (expectOwnedList && (sawOfficialRedirect || sawSiteStructureMismatch || sawUnrenderedList))
+        {
+            // Collect the actual logged-in WebView DOM shape at the point of
+            // failure; counts and first-party paths ONLY, never user content.
+            // This lets site changes be diagnosed without blind retries.
+            AppendLog($"{_system} 아이템매니아 읽기 전용 현장 진단: " +
+                await SiteLayoutProbe.ReadAsync(_web));
+        }
         if (sawOfficialRedirect)
             throw new OwnedListLoginPendingException(
                 "실제 로그인폼이 표시되어 관리목록 접근이 차단됐습니다. 제출하지 않았습니다.");
