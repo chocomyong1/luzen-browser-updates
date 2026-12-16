@@ -344,6 +344,8 @@ internal sealed partial class MainForm : Form
 
         var settingsMenu = new ToolStripMenuItem("설정");
         settingsMenu.DropDownItems.Add("아이템매니아 계정", null, (_, _) => _module.OpenAccountSettings());
+        settingsMenu.DropDownItems.Add("사이트 직접 로그인·마이룸 확인 (현재 A/B/C)", null,
+            async (_, _) => await _module.OpenVisibleSiteLoginAsync());
         settingsMenu.DropDownItems.Add("시간당 등록 횟수 설정", null, (_, _) => _module.OpenHourlyLimitSettings());
         settingsMenu.DropDownItems.Add("고급 설정", null, (_, _) => _module.ShowWorkflowSettings());
         settingsMenu.DropDownItems.Add("텔레그램 알림 설정", null, (_, _) => _module.OpenTelegramSettings());
