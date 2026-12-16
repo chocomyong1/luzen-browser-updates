@@ -22,7 +22,9 @@ internal sealed partial class AutomationForm
         get
         {
             string state = _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
-                ? "로그인 복구 대기" :
+                ? _autoLogin?.RequiresManualVerification == true ? "로그인 추가 인증 필요" :
+                  _autoLogin?.HasConfiguredAutoLogin != true ? "로그인 설정 확인 필요" :
+                  "로그인 복구 대기" :
                 _system == "B" && _schedulerRunning &&
                 (_bConnectionRecheckRunning || _bConnectionRecoveryUtc > DateTime.UtcNow)
                 ? "VPN 복구 대기" :
@@ -48,7 +50,9 @@ internal sealed partial class AutomationForm
     }
 
     private string? AutomationRecoveryStatus => _schedulerRunning && _loginRecoveryPauseUntilUtc != DateTime.MinValue
-        ? "로그인 복구 대기" :
+        ? _autoLogin?.RequiresManualVerification == true ? "로그인 추가 인증 필요" :
+          _autoLogin?.HasConfiguredAutoLogin != true ? "로그인 설정 확인 필요" :
+          "로그인 복구 대기" :
         _system == "B" && _schedulerRunning && _bConnectionRecheckRunning
         ? "VPN 연결 재확인 중" :
         _system == "B" && _schedulerRunning && _bConnectionRecoveryUtc > DateTime.UtcNow
