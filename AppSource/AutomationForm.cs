@@ -3628,7 +3628,7 @@ internal sealed partial class AutomationForm : Form
                         "내 등록글 관리목록이 정상 표시되지 않았습니다. 연결과 화면 로딩을 재확인합니다. " + row.Message);
                 return row; // Never click on an unverified or mismatched row.
             }
-            if (page.HasReadableListings || page.IsEmptyList) loadedPages++;
+            if (page.Listings.Count > 0 || page.IsEmptyList || page.VisibleRegistrationCount > 0) loadedPages++;
             else unrenderedPages++;
             visibleListings += page.VisibleRegistrationCount;
             javascriptOnlyNextPager |= page.HasUnresolvedPagination;
@@ -3750,7 +3750,7 @@ internal sealed partial class AutomationForm : Form
                 return (new OwnedListRepostResult { Status = "error", Message = "관리 목록에 로그인해야 합니다. 재등록하지 않았습니다" }, page);
 
             bool idInParsedList = page.ContainsRegistration(job.ListingNumber);
-            bool pageNotReady = !page.HasReadableListings && !page.IsEmptyList;
+            bool pageNotReady = page.Listings.Count == 0 && !page.IsEmptyList && page.VisibleRegistrationCount == 0;
             if ((!pageNotReady && !idInParsedList) || attempt == 2) break;
 
             await Task.Delay(750, token);
