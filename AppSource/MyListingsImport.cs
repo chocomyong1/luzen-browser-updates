@@ -40,6 +40,17 @@ internal sealed class ExistingListingPage
     public bool LoginRequired { get; set; }
     public bool IsEmptyList { get; set; }
     public List<ExistingListingRecord> Listings { get; set; } = new();
+    // Independently verified first-party links, even if their text is empty.
+    // Never treat these ID-only rows as imported price/title records.
+    public List<string> VerifiedRegistrationNumbers { get; set; } = new();
+    public IEnumerable<string> VisibleRegistrationNumbers =>
+        Listings.Select(x => x.ListingNumber).Concat(VerifiedRegistrationNumbers)
+            .Where(x => Regex.IsMatch(x ?? "", @"^\d{8,20}$", RegexOptions.CultureInvariant))
+            .Distinct(StringComparer.Ordinal);
+    public int VisibleRegistrationCount => VisibleRegistrationNumbers.Count();
+    public bool HasReadableListings => Listings.Count > 0 || VisibleRegistrationCount > 0;
+    public bool ContainsRegistration(string number) =>
+        VisibleRegistrationNumbers.Contains(number, StringComparer.Ordinal);
     public List<string> NextPageUrls { get; set; } = new();
     public bool HasUnresolvedPagination { get; set; }
 }
@@ -723,7 +734,7 @@ internal static class MyListingsImport
     const fallback=matching.filter(a=>!editLinks.includes(a));
     return {url:unique(fallback).length===1?unique(fallback)[0]:'',editUrl};
   };
-  const listings=[], signatures=new Set();
+  const listings=[], signatures=new Set(), verifiedRegistrationNumbers=new Set();
   const append=(row, title, header={}, values=[], known={}, verifiedId="") => {
     const id=verifiedId||getId(row);
     const {url,editUrl}=candidateUrls(row,id);
@@ -848,8 +859,14 @@ internal static class MyListingsImport
     if(!row)continue;
     const ids=new Set([...row.querySelectorAll('a[href]')].map(l=>registeredDetailId(l.getAttribute('href'))).filter(Boolean));
     if(ids.size!==1||!ids.has(id))continue;
-    const title=clip(a.innerText||a.textContent);
-    if(title && !/^(상세|보기|수정|삭제|재등록)$/.test(title))append(row,title,{},[],{},id);
+    // The live LI has an exact detail link even when the visible title
+    // is clipped or the anchor is icon-only. Keep independent ID evidence
+    // for navigation readiness; never manufacture a title or a price.
+    verifiedRegistrationNumbers.add(id);
+    const title=clip(a.getAttribute?.('title')||a.innerText||a.textContent);
+    if(title && !/^(상세|보기|상세보기|수정|삭제|재등록|상품보기|상품상세)$/.test(clean(title))){
+      try{append(row,title,{},[],{},id);}catch{/* ID remains independently readable */}
+    }
   }
   const nextPageUrls=[];
   const pagerSelector='[class*="paging"],[class*="pagination"],[id*="paging"],[id*="pagination"],.paginate';
@@ -889,8 +906,8 @@ internal static class MyListingsImport
     }));
   const isEmptyList=docs.some(d=>/등록(된|한)?\s*(판매|구매|물품|상품)?.{0,8}(없습니다|없어요)|등록\s*내역이\s*없|검색\s*결과가\s*없/.test(clip(d.body?.innerText||'',7000)));
   return {pageUrl,loginRequired:false,isEmptyList,
-    error:listings.length ? '' : (isEmptyList?'등록된 물품이 없습니다.':'목록 형식이 확인되지 않았습니다. 입력값 또는 URL을 요구하지 않습니다.'),
-    listings,nextPageUrls:nextPageUrls.slice(0,60),hasUnresolvedPagination};
+    error:listings.length||verifiedRegistrationNumbers.size ? '' : (isEmptyList?'등록된 물품이 없습니다.':'목록 형식이 확인되지 않았습니다. 입력값 또는 URL을 요구하지 않습니다.'),
+    listings,verifiedRegistrationNumbers:[...verifiedRegistrationNumbers],nextPageUrls:nextPageUrls.slice(0,60),hasUnresolvedPagination};
 })()
 """;
     // Official current menu paths and explicitly verified replacements are injected.

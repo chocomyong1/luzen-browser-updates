@@ -51,5 +51,5 @@ assert.match(routes,/CurrentSellUrl = "https:\/\/www\.itemmania\.com\/myroom\/se
 assert.match(routes,/MyListingsImport\.IsRetiredOwnedListUrl\(address\)/);
 assert.match(owned,/response\.HttpStatusCode == 404[\s\S]{0,900}siteStructureChanged: true/);
 assert.match(main,/!MyListingsImport\.IsRetiredOwnedListUrl\(u\)/);
-assert.match(main,/knownIds\.Contains\(r\.ListingNumber\)/);
+assert.match(main,/page\.VisibleRegistrationNumbers\.Any\(knownIds\.Contains\)/);
 console.log('PASS new official management routes; 404 classified as structure change; exact saved ID required to resume');
