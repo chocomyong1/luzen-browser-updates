@@ -717,6 +717,60 @@ internal sealed partial class AutomationForm
         }
     }
 
+    // The redesigned pager sometimes uses client-side buttons without a URL.
+    // Click only the unique explicit Next page control in a numeric pager,
+    // never a listing action; confirm a new set of exact IDs before proceeding.
+    internal const string OwnedListNextPageScript = """
+        (() => {
+          if(location.protocol!=='https:' || !/^(www\.)?itemmania\.com$/i.test(location.hostname) ||
+            !/^\/myroom\/(buy|sell)\/registered$/i.test(location.pathname))return false;
+          const label=e=>String(e.innerText||e.textContent||'').trim();
+          const named=e=>[label(e),e.getAttribute('aria-label'),e.getAttribute('title')]
+            .some(t=>/^(다음|다음 페이지|next|next page)$/i.test(String(t||'').trim()));
+          const visible=e=>e.isConnected && e.getClientRects().length>0 && !e.disabled &&
+            e.getAttribute('aria-disabled')!=='true';
+          const candidates=[...document.querySelectorAll('button')].filter(e=>visible(e)&&named(e)&&
+            e.getAttribute('type')!=='submit' && (!e.closest('form')||e.getAttribute('type')==='button'));
+          const safe=candidates.filter(e=>{
+            for(let p=e.parentElement,i=0;p&&i<5;p=p.parentElement,i++){
+              if(/^(BODY|HTML|MAIN)$/i.test(p.tagName)||p.querySelectorAll('*').length>100)break;
+              if([...p.querySelectorAll('a[href]')].some(a=>/\/myroom\/(buy|sell)\/registered\/\d{8,20}/i.test(a.getAttribute('href')||'')))break;
+              const buttons=[...p.querySelectorAll('button,a')];
+              const numbers=buttons.filter(b=>/^\d{1,3}$/.test(label(b)));
+              const next=buttons.filter(named);
+              if(numbers.length>=2&&next.length===1&&next[0]===e)return true;
+            }
+            return false;
+          });
+          if(safe.length!==1)return false;
+          safe[0].click();return true;
+        })()
+        """;
+
+    private async Task<ExistingListingPage?> TryReadNextOwnedListPageAsync(
+        ExistingListingPage previous, bool selling, CancellationToken token)
+    {
+        if (!previous.HasReadableListings || previous.VisibleRegistrationCount == 0 ||
+            _web.CoreWebView2 is null) return null;
+        var before = previous.VisibleRegistrationNumbers.ToHashSet(StringComparer.Ordinal);
+        if (await _web.CoreWebView2.ExecuteScriptAsync(OwnedListNextPageScript) != "true") return null;
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            await Task.Delay(400, token);
+            var raw = await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript());
+            var page = MyListingsImport.DecodePage(raw);
+            if (page.LoginRequired)
+                throw new OwnedListLoginPendingException("페이지 이동 중 로그인 화면이 나타났습니다. 제출하지 않았습니다.");
+            if (!MyListingsImport.IsOwnedListUrl(page.PageUrl) ||
+                MyListingsImport.IsSellListUrl(page.PageUrl) != selling) return null;
+            // No progress, loading screen, or identical set is not a new page.
+            if (page.VisibleRegistrationCount > 0 && !before.SetEquals(page.VisibleRegistrationNumbers))
+                return page;
+        }
+        return null;
+    }
+
     // WebView2 navigation completion proves only that a document navigated.
     // The site's managed-list DOM can still be loading or redirecting to
     // login. Never treat the URL alone as a verified account/listing page.
@@ -771,60 +825,6 @@ internal sealed partial class AutomationForm
             }
         }
         return OwnedListPageReadiness.NotRendered;
-    }
-
-    // The redesigned pager sometimes uses client-side buttons without a URL.
-    // Click only the unique explicit Next page control in a numeric pager,
-    // never a listing action; confirm a new set of exact IDs before proceeding.
-    internal const string OwnedListNextPageScript = """
-        (() => {
-          if(location.protocol!=='https:' || !/^(www\.)?itemmania\.com$/i.test(location.hostname) ||
-            !/^\/myroom\/(buy|sell)\/registered$/i.test(location.pathname))return false;
-          const label=e=>String(e.innerText||e.textContent||'').trim();
-          const named=e=>[label(e),e.getAttribute('aria-label'),e.getAttribute('title')]
-            .some(t=>/^(다음|다음 페이지|next|next page)$/i.test(String(t||'').trim()));
-          const visible=e=>e.isConnected && e.getClientRects().length>0 && !e.disabled &&
-            e.getAttribute('aria-disabled')!=='true';
-          const candidates=[...document.querySelectorAll('button')].filter(e=>visible(e)&&named(e)&&
-            e.getAttribute('type')!=='submit' && (!e.closest('form')||e.getAttribute('type')==='button'));
-          const safe=candidates.filter(e=>{
-            for(let p=e.parentElement,i=0;p&&i<5;p=p.parentElement,i++){
-              if(/^(BODY|HTML|MAIN)$/i.test(p.tagName)||p.querySelectorAll('*').length>100)break;
-              if([...p.querySelectorAll('a[href]')].some(a=>/\/myroom\/(buy|sell)\/registered\/\d{8,20}/i.test(a.getAttribute('href')||'')))break;
-              const buttons=[...p.querySelectorAll('button,a')];
-              const numbers=buttons.filter(b=>/^\d{1,3}$/.test(label(b)));
-              const next=buttons.filter(named);
-              if(numbers.length>=2&&next.length===1&&next[0]===e)return true;
-            }
-            return false;
-          });
-          if(safe.length!==1)return false;
-          safe[0].click();return true;
-        })()
-        """;
-
-    private async Task<ExistingListingPage?> TryReadNextOwnedListPageAsync(
-        ExistingListingPage previous, bool selling, CancellationToken token)
-    {
-        if (!previous.HasReadableListings || previous.VisibleRegistrationCount == 0 ||
-            _web.CoreWebView2 is null) return null;
-        var before = previous.VisibleRegistrationNumbers.ToHashSet(StringComparer.Ordinal);
-        if (await _web.CoreWebView2.ExecuteScriptAsync(OwnedListNextPageScript) != "true") return null;
-        for (int attempt = 0; attempt < 8; attempt++)
-        {
-            token.ThrowIfCancellationRequested();
-            await Task.Delay(400, token);
-            var raw = await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript());
-            var page = MyListingsImport.DecodePage(raw);
-            if (page.LoginRequired)
-                throw new OwnedListLoginPendingException("페이지 이동 중 로그인 화면이 나타났습니다. 제출하지 않았습니다.");
-            if (!MyListingsImport.IsOwnedListUrl(page.PageUrl) ||
-                MyListingsImport.IsSellListUrl(page.PageUrl) != selling) return null;
-            // No progress, loading screen, or identical set is not a new page.
-            if (page.VisibleRegistrationCount > 0 && !before.SetEquals(page.VisibleRegistrationNumbers))
-                return page;
-        }
-        return null;
     }
 
     private async Task NavigateOwnedListAsync(string url, CancellationToken token)
