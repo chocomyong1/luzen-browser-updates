@@ -45,7 +45,8 @@ internal sealed class ExistingListingPage
     public List<string> VerifiedRegistrationNumbers { get; set; } = new();
     public IEnumerable<string> VisibleRegistrationNumbers =>
         Listings.Select(x => x.ListingNumber).Concat(VerifiedRegistrationNumbers)
-            .Where(ListingIdentity.HasNumber).Distinct(StringComparer.Ordinal);
+            .Where(x => Regex.IsMatch(x ?? "", @"^\d{8,20}$", RegexOptions.CultureInvariant))
+            .Distinct(StringComparer.Ordinal);
     public int VisibleRegistrationCount => VisibleRegistrationNumbers.Count();
     public bool HasReadableListings => Listings.Count > 0 || VisibleRegistrationCount > 0;
     public bool ContainsRegistration(string number) =>
