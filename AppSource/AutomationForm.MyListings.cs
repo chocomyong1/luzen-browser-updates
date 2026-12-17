@@ -754,7 +754,7 @@ internal sealed partial class AutomationForm
                     continue;
                 }
                 wrongPageReads = 0;
-                if (page.HasReadableListings || page.IsEmptyList)
+                if (page.Listings.Count > 0 || page.IsEmptyList || page.VisibleRegistrationCount > 0)
                 {
                     // Require two consecutive DOM proofs; a short-lived URL
                     // match during login navigation must never release a post.

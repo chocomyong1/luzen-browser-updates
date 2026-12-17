@@ -3006,7 +3006,7 @@ internal sealed partial class AutomationForm : Form
             }
             if (MyListingsImport.IsOwnedListUrl(page.PageUrl) &&
                 MyListingsImport.IsSellListUrl(page.PageUrl) == MyListingsImport.IsSellListUrl(url) &&
-                page.HasReadableListings)
+                (page.Listings.Count > 0 || page.VisibleRegistrationCount > 0))
             {
                 var knownIds = _jobs.Where(j => j.ImportedFromSite || j.InitialCompleted)
                     .Select(j => j.ListingNumber).Where(ListingIdentity.HasNumber).ToHashSet(StringComparer.Ordinal);

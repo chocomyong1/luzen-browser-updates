@@ -34,7 +34,7 @@ assert.match(probe, /NavigateOwnedListAsync\(url, token\)/);
 assert.match(probe, /MyListingsImport\.DecodePage\(raw\)/);
 assert.match(probe, /page\.IsEmptyList/);
 assert.match(probe, /저장된 등록번호를 확인할 수 없어 자동 재개하지 않습니다/);
-assert.match(probe, /page\.HasReadableListings/);
+assert.match(probe, /page\.Listings\.Count > 0 \|\| page\.VisibleRegistrationCount > 0/);
 assert.match(probe, /if \(page\.LoginRequired\)/);
 assert.doesNotMatch(probe, /\.click\(|ExecuteStepAsync|MarkAttempt|\.Submit\(/);
 assert(scheduler.indexOf('_ownedListRecoveryUtc != DateTime.MinValue') < scheduler.indexOf('await ExecuteJobAsync(job, false)'),
