@@ -238,7 +238,15 @@ internal static class OwnedListRepost
           return exactReinsert(e) || names(e).some(v=>repostWords.test(v)) || iconName(e);
         });
         const stampNodes=[...row.querySelectorAll('td.flex_box p.f_gray')];
-        const stampText=stampNodes.length===1?String(stampNodes[0].textContent||'').trim():'';
+        let stampText=stampNodes.length===1?String(stampNodes[0].textContent||'').trim():'';
+        if(!stampText && row.tagName==='LI' && [...row.querySelectorAll('a[href]')]
+            .some(a=>registeredDetailId(a.getAttribute('href'))===arg.number)){
+          const stamps=[...new Set([...row.querySelectorAll('time,span,p,div')]
+            .filter(e=>!e.children?.length && e.getClientRects?.().length)
+            .map(e=>String(e.textContent||'').trim())
+            .filter(t=>/^\d{2}-\d{2}\s+\d{2}:\d{2}$/.test(t)))];
+          if(stamps.length===1)stampText=stamps[0];
+        }
         const stamp=/^\d{2}-\d{2}\s+\d{2}:\d{2}$/.test(stampText)?stampText.replace(/\s+/g,' '):'';
         matching.push({row,actions,stamp,identity});
       }

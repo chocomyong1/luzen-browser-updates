@@ -3006,16 +3006,16 @@ internal sealed partial class AutomationForm : Form
             }
             if (MyListingsImport.IsOwnedListUrl(page.PageUrl) &&
                 MyListingsImport.IsSellListUrl(page.PageUrl) == MyListingsImport.IsSellListUrl(url) &&
-                page.Listings.Count > 0)
+                page.HasReadableListings)
             {
                 var knownIds = _jobs.Where(j => j.ImportedFromSite || j.InitialCompleted)
                     .Select(j => j.ListingNumber).Where(ListingIdentity.HasNumber).ToHashSet(StringComparer.Ordinal);
-                if (!page.Listings.Any(r => knownIds.Contains(r.ListingNumber)))
+                if (!page.VisibleRegistrationNumbers.Any(knownIds.Contains))
                 {
                     AppendLog($"{_system} 현재 목록에 저장된 등록번호가 확인되지 않아 자동 재개하지 않습니다.");
                     return false;
                 }
-                AppendLog($"{_system} 관리목록 읽기 확인: {page.Listings.Count}건 표시");
+                AppendLog($"{_system} 관리목록 읽기 확인: 등록번호 {page.VisibleRegistrationCount}건 표시");
                 return true;
             }
         }
@@ -3628,9 +3628,9 @@ internal sealed partial class AutomationForm : Form
                         "내 등록글 관리목록이 정상 표시되지 않았습니다. 연결과 화면 로딩을 재확인합니다. " + row.Message);
                 return row; // Never click on an unverified or mismatched row.
             }
-            if (page.Listings.Count > 0 || page.IsEmptyList) loadedPages++;
+            if (page.HasReadableListings || page.IsEmptyList) loadedPages++;
             else unrenderedPages++;
-            visibleListings += page.Listings.Count;
+            visibleListings += page.VisibleRegistrationCount;
             javascriptOnlyNextPager |= page.HasUnresolvedPagination;
             numberRows += row.NumberRows;
             titleRows += row.TitleRows;
@@ -3666,7 +3666,30 @@ internal sealed partial class AutomationForm : Form
             }
             if (updated.Status != "not-found") return updated;
             firstPageRechecked = updated.NumberRows == 0 &&
-                (updatedPage.Listings.Count > 0 || updatedPage.IsEmptyList);
+                (updatedPage.HasReadableListings || updatedPage.IsEmptyList);
+            // Some new-site pagers do not expose an href at all. From the
+            // rechecked first page follow only an explicit numeric Next pager
+            // and prove that the exact registered-ID collection changed.
+            var pageSignatures = new HashSet<string>(StringComparer.Ordinal);
+            var currentPage = updatedPage;
+            for (int step = 0; step < maxPages - 1; step++)
+            {
+                string signature = string.Join(",", currentPage.VisibleRegistrationNumbers.OrderBy(x => x, StringComparer.Ordinal));
+                if (signature.Length == 0 || !pageSignatures.Add(signature)) break;
+                var nextPage = await TryReadNextOwnedListPageAsync(currentPage, selling, token);
+                if (nextPage is null) break;
+                string nextSignature = string.Join(",", nextPage.VisibleRegistrationNumbers.OrderBy(x => x, StringComparer.Ordinal));
+                if (pageSignatures.Contains(nextSignature)) break;
+                currentPage = nextPage;
+                var (found, _) = await InspectOwnedListPageAsync(job, token, requireRepostButton);
+                if (found.Status == "ready" || (!requireRepostButton && found.Status == "found"))
+                {
+                    AppendLog($"재등록 물품을 페이지 이동 버튼으로 {step + 2}페이지 검사 후 찾았습니다: " + job.ListingNumber);
+                    return found;
+                }
+                if (found.Status != "not-found") return found;
+                javascriptOnlyNextPager = true;
+            }
             // The site may show only 10 links while more groups exist.
             // Do not confuse an exhausted link queue with full-site coverage.
         }
@@ -3726,9 +3749,8 @@ internal sealed partial class AutomationForm : Form
             if (page.LoginRequired)
                 return (new OwnedListRepostResult { Status = "error", Message = "관리 목록에 로그인해야 합니다. 재등록하지 않았습니다" }, page);
 
-            bool idInParsedList = page.Listings.Any(x =>
-                string.Equals(x.ListingNumber, job.ListingNumber, StringComparison.Ordinal));
-            bool pageNotReady = page.Listings.Count == 0 && !page.IsEmptyList;
+            bool idInParsedList = page.ContainsRegistration(job.ListingNumber);
+            bool pageNotReady = !page.HasReadableListings && !page.IsEmptyList;
             if ((!pageNotReady && !idInParsedList) || attempt == 2) break;
 
             await Task.Delay(750, token);
@@ -3739,20 +3761,19 @@ internal sealed partial class AutomationForm : Form
         // The import parser and the repost parser intentionally use independent
         // selectors. A parsed ID/title is never enough to click an unbound
         // button, even when the title happens to match.
-        var matches = page.Listings.Where(x =>
-            string.Equals(x.ListingNumber, job.ListingNumber, StringComparison.Ordinal)).ToList();
-        if (matches.Count > 0)
+        bool match = page.ContainsRegistration(job.ListingNumber);
+        if (match)
         {
             return (new OwnedListRepostResult
             {
                 Status = "error",
                 Message = "목록 추출에서는 등록번호를 확인했지만 재등록 버튼에 직접 연결하지 못했습니다. 페이지 구조를 점검해야 합니다 (제목 차이와 무관)",
                 ScannedRows = row.ScannedRows,
-                NumberRows = Math.Max(row.NumberRows, matches.Count),
+                NumberRows = Math.Max(row.NumberRows, 1),
                 TitleRows = row.TitleRows
             }, page);
         }
-        if (page.Listings.Count == 0 && !page.IsEmptyList)
+        if (!page.HasReadableListings && !page.IsEmptyList)
             return (new OwnedListRepostResult { Status = "error", Message =
                 "관리 목록의 물품 행이 끝내 표시되지 않았습니다. 비어 있음을 확인할 수 없어 재등록하지 않았습니다. " + page.Error }, page);
         return (row, page);

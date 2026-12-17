@@ -34,7 +34,7 @@ assert.match(probe, /NavigateOwnedListAsync\(url, token\)/);
 assert.match(probe, /MyListingsImport\.DecodePage\(raw\)/);
 assert.match(probe, /page\.IsEmptyList/);
 assert.match(probe, /저장된 등록번호를 확인할 수 없어 자동 재개하지 않습니다/);
-assert.match(probe, /page\.Listings\.Count > 0/);
+assert.match(probe, /page\.HasReadableListings/);
 assert.match(probe, /if \(page\.LoginRequired\)/);
 assert.doesNotMatch(probe, /\.click\(|ExecuteStepAsync|MarkAttempt|\.Submit\(/);
 assert(scheduler.indexOf('_ownedListRecoveryUtc != DateTime.MinValue') < scheduler.indexOf('await ExecuteJobAsync(job, false)'),
@@ -54,3 +54,24 @@ assert.doesNotMatch(coverage, /job\.Enabled = false|NotifyAutomationIssue|Submit
 assert.doesNotMatch(runner, /"관리목록에 없음 · 자동 OFF"/);
 assert.match(split, /관리목록 복구 대기/);
 console.log('PASS system-wide unrendered-list cooldown, B VPN + DOM probe, manual stop and zero-submit recovery');
+
+
+// Numeric pager fallback is scoped to the authenticated registered list.
+// It will only click a unique explicit Next button near page numbers.
+{
+  const vm=require('node:vm');
+  const script=owned.match(/internal const string OwnedListNextPageScript = """([\s\S]*?)""";/)[1];
+  let clicks=0;
+  const button=text=>({tagName:'BUTTON',textContent:text,isConnected:true,disabled:false,
+    getClientRects:()=>[1],getAttribute:()=>null,closest:()=>null,click:()=>{clicks++}});
+  const one=button('1'),two=button('2'),next=button('다음'),repost=button('재등록');
+  const parent={tagName:'DIV',querySelectorAll:q=>q==='a[href]'?[]:[one,two,next]};
+  next.parentElement=parent;
+  const document={querySelectorAll:q=>[one,two,next,repost]};
+  const run=pathname=>vm.runInNewContext(script,{document,location:{protocol:'https:',hostname:'www.itemmania.com',pathname}});
+  assert.equal(run('/myroom/buy/registered'),true);assert.equal(clicks,1);
+  assert.equal(run('/myroom/buy/registered/1234567890123456'),false);assert.equal(clicks,1);
+  parent.querySelectorAll=q=>q==='a[href]'?[{getAttribute:()=>'/myroom/buy/registered/1234567890123456'}]:[one,two,next];
+  assert.equal(run('/myroom/buy/registered'),false);assert.equal(clicks,1);
+  console.log('PASS numeric pager alone may advance, detail pages and listing action container blocked');
+}

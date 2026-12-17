@@ -441,3 +441,20 @@ function evaluate(rows, { number = id, name = title, click = false,
   assert.equal(check([route+'/'+id],route+'/'+id).clicks.length,0);
   console.log('PASS redesigned exact registered-detail links; foreign, mixed, wrong and non-list routes blocked');
 }
+
+// Live LI with one exact anchor, visual date and three action buttons.
+{
+  const route='/myroom/buy/registered';
+  const item=makeRow(id,title);
+  item.row.tagName='LI';item.row.getAttribute=()=>null;
+  const link={tagName:'A',getAttribute:k=>k==='href'?route+'/'+id:null,closest:()=>item.row};
+  const stamp={tagName:'SPAN',children:[],textContent:'12-15 21:32',getClientRects:()=>[1],getAttribute:()=>null};
+  const edit=makeRow(id,title,'수정').button, del=makeRow(id,title,'삭제').button;
+  item.row.querySelectorAll=q=>q==='*'?[link,stamp,item.button,edit,del]:q==='a[href]'?[link]:
+    q==='time,span,p,div'?[stamp]:q.startsWith('button,')?[item.button,edit,del]:[];
+  const r=evaluate([item],{pathname:route,approvedPaths:[route],links:[link],click:false});
+  assert.equal(r.status,'ready');assert.equal(r.stamp,'12-15 21:32');assert.deepEqual(item.clicks,[]);
+  assert.equal(evaluate([item],{pathname:route,approvedPaths:[route],links:[link],click:true}).status,'clicked');
+  assert.deepEqual(item.clicks,[id]);
+  console.log('PASS live LI shape exact ID, one repost button and site timestamp; no wrong actions');
+}

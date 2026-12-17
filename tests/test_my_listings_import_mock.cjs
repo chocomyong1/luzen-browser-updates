@@ -141,3 +141,26 @@ console.log('PASS ItemMania imported rows + accessible pagination link and unres
   assert.equal(run().listings.length,0);
   console.log('PASS plain DIV card exact registered detail ID and one repost control; mixed IDs rejected');
 }
+
+// Live diagnostic on Dec 16: each LI contains exactly one registered detail
+// link, no plain number text, and two nodes counted by the diagnostic.
+// An icon-only or empty title must not block registration-number readiness.
+{
+  const route='/myroom/buy/registered', ids=Array.from({length:10},(_,i)=>'20261121001234'+String(i).padStart(2,'0'));
+  const anchors=ids.map(id=>{
+    const a=fakeEl('A','',{href:route+'/'+id});
+    const card=fakeEl('LI','로스트아크 카마인 아이템 20,000원 12-15 21:32',{},[a]);
+    a.closest=()=>card;a.parentElement=card;
+    card.querySelectorAll=q=>q==='a[href]'||q==='*'?[a]:[];
+    return a;
+  });
+  const doc={title:'구매 등록',body:{innerText:'등록 84'},querySelector:()=>null,
+    querySelectorAll:q=>q==='a[href]'?anchors:[]};
+  const script=match[1].replace('const approvedManagedPaths=[]','const approvedManagedPaths=['+JSON.stringify(route)+']');
+  const r=vm.runInNewContext(script,{document:doc,location:new URL('https://www.itemmania.com'+route),URL});
+  assert.equal(r.error,'');
+  assert.equal(r.listings.length,0,'no invented title or price');
+  assert.deepEqual(Array.from(r.verifiedRegistrationNumbers),ids);
+  assert.equal(r.loginRequired,false);
+  console.log('PASS observed ten LI card links with no titles still yield exact IDs without fabricated records');
+}
