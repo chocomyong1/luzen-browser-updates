@@ -2257,7 +2257,7 @@ internal sealed partial class AutomationForm : Form
         // SourceListUrl if a verified live management URL has been captured.
         string live = SiteOwnedRoutes.Get(selling);
         if (live.Length > 0) return live;
-        if (MyListingsImport.IsOwnedListUrl(job.SourceListUrl) &&
+        if (MyListingsImport.IsDirectOwnedListPageUrl(job.SourceListUrl) &&
             MyListingsImport.IsSellListUrl(job.SourceListUrl) == selling)
             return job.SourceListUrl.Trim();
         return selling ? MyListingsImport.SellListingsUrl : MyListingsImport.BuyListingsUrl;
@@ -3569,7 +3569,7 @@ internal sealed partial class AutomationForm : Form
         // those verified URLs, without guessing page numbers or endpoints.
         var knownPages = _jobs.Select(j => j.SourceListUrl)
             .Where(u => MyListingsImport.IsOwnedListUrl(u) &&
-                !MyListingsImport.IsRetiredOwnedListUrl(u) &&
+                !MyListingsImport.IsRetiredOwnedListUrl(u) && MyListingsImport.IsDirectOwnedListPageUrl(u) &&
                 MyListingsImport.IsSellListUrl(u) == selling)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -3584,7 +3584,7 @@ internal sealed partial class AutomationForm : Form
         {
             token.ThrowIfCancellationRequested();
             string next = queue.Dequeue();
-            if (!MyListingsImport.IsOwnedListUrl(next) || MyListingsImport.IsSellListUrl(next) != selling ||
+            if (!MyListingsImport.IsDirectOwnedListPageUrl(next) || MyListingsImport.IsSellListUrl(next) != selling ||
                 !visited.Add(next)) continue;
             if (!string.Equals(_web.Source?.AbsoluteUri, next, StringComparison.OrdinalIgnoreCase))
                 await NavigateOwnedListAsync(next, token);
@@ -3632,7 +3632,7 @@ internal sealed partial class AutomationForm : Form
             numberRows += row.NumberRows;
             titleRows += row.TitleRows;
             foreach (string link in page.NextPageUrls.Take(30))
-                if (MyListingsImport.IsOwnedListUrl(link) && MyListingsImport.IsSellListUrl(link) == selling &&
+                if (MyListingsImport.IsDirectOwnedListPageUrl(link) && MyListingsImport.IsSellListUrl(link) == selling &&
                     !visited.Contains(link)) queue.Enqueue(link);
         }
         // Another program using the same account can repost an item while we
@@ -3681,6 +3681,12 @@ internal sealed partial class AutomationForm : Form
                 var (found, _) = await InspectOwnedListPageAsync(job, token, requireRepostButton);
                 if (found.Status == "ready" || (!requireRepostButton && found.Status == "found"))
                 {
+                    if (MyListingsImport.IsDirectOwnedListPageUrl(currentPage.PageUrl) &&
+                        !string.Equals(job.SourceListUrl, currentPage.PageUrl, StringComparison.OrdinalIgnoreCase))
+                    {
+                        job.SourceListUrl = currentPage.PageUrl;
+                        _config.Save();
+                    }
                     AppendLog($"재등록 물품을 페이지 이동 버튼으로 {step + 2}페이지 검사 후 찾았습니다: " + job.ListingNumber);
                     return found;
                 }

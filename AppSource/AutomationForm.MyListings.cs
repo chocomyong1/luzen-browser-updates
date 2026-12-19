@@ -403,7 +403,7 @@ internal sealed partial class AutomationForm
         {
             token.ThrowIfCancellationRequested();
             var url = urls.Dequeue();
-            if (!MyListingsImport.IsOwnedListUrl(url) || !seen.Add(url)) continue;
+            if (!MyListingsImport.IsDirectOwnedListPageUrl(url) || !seen.Add(url)) continue;
             result.PagesVisited++;
             bool navigated = false;
             try
@@ -466,7 +466,32 @@ internal sealed partial class AutomationForm
                 }
                 ReportMyListingsImport($"목록 {result.PagesVisited}페이지 검사 · 누적 {result.Records.Count}건 수집");
                 foreach (var next in page.NextPageUrls.Take(30))
-                    if (MyListingsImport.IsOwnedListUrl(next) && !seen.Contains(next)) urls.Enqueue(next);
+                    if (MyListingsImport.IsDirectOwnedListPageUrl(next) && !seen.Contains(next)) urls.Enqueue(next);
+                if (page.HasUnresolvedPagination && page.NextPageUrls.Count == 0 && page.HasReadableListings)
+                {
+                    // Only the actual numeric next-page control can navigate
+                    // a '#' pager. Collect changed ID sets, never follow '#'.
+                    bool selling = MyListingsImport.IsSellListUrl(page.PageUrl);
+                    var signatures = new HashSet<string>(StringComparer.Ordinal) {
+                        string.Join(",", page.VisibleRegistrationNumbers.OrderBy(x => x, StringComparer.Ordinal)) };
+                    result.CompletedAllPages = false; // no authoritative full-coverage proof
+                    while (result.PagesVisited < maxPages)
+                    {
+                        var nextPage = await TryReadNextOwnedListPageAsync(page, selling, token);
+                        if (nextPage is null) break;
+                        string signature = string.Join(",", nextPage.VisibleRegistrationNumbers.OrderBy(x => x, StringComparer.Ordinal));
+                        if (signature.Length == 0 || !signatures.Add(signature)) break;
+                        page = nextPage;
+                        result.PagesVisited++;
+                        foreach (var record in page.Listings.Take(1000))
+                        {
+                            string id = !string.IsNullOrWhiteSpace(record.ListingNumber) ?
+                                record.ListingNumber.Trim() : record.ListingUrl.Trim();
+                            if (id.Length > 0 && ids.Add(id)) result.Records.Add(record);
+                        }
+                        ReportMyListingsImport($"페이지 이동 버튼으로 {result.PagesVisited}페이지 검사 · 누적 {result.Records.Count}건");
+                    }
+                }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception ex)
@@ -796,7 +821,8 @@ internal sealed partial class AutomationForm
             _web.CoreWebView2 is null) return null;
         var before = previous.VisibleRegistrationNumbers.ToHashSet(StringComparer.Ordinal);
         if (await _web.CoreWebView2.ExecuteScriptAsync(OwnedListNextPageScript) != "true") return null;
-        for (int attempt = 0; attempt < 8; attempt++)
+        string previousChangedSignature = "";
+        for (int attempt = 0; attempt < 16; attempt++)
         {
             token.ThrowIfCancellationRequested();
             await Task.Delay(400, token);
@@ -808,7 +834,12 @@ internal sealed partial class AutomationForm
                 MyListingsImport.IsSellListUrl(page.PageUrl) != selling) return null;
             // No progress, loading screen, or identical set is not a new page.
             if (page.VisibleRegistrationCount > 0 && !before.SetEquals(page.VisibleRegistrationNumbers))
-                return page;
+            {
+                string signature = string.Join(",", page.VisibleRegistrationNumbers.OrderBy(x => x, StringComparer.Ordinal));
+                if (signature == previousChangedSignature) return page;
+                previousChangedSignature = signature;
+            }
+            else previousChangedSignature = "";
         }
         return null;
     }
@@ -875,6 +906,12 @@ internal sealed partial class AutomationForm
         if (!MyListingsImport.IsOfficialUrl(url) || _web.CoreWebView2 is null)
             throw new InvalidOperationException("공식 아이템매니아 주소가 아닙니다.");
         bool expectOwnedList = MyListingsImport.IsOwnedListUrl(url);
+        if (expectOwnedList && url.Contains('#'))
+        {
+            // A leftover saved fragment can never identify a separate page.
+            // Strip it only for a fresh document read, never synthesize a page.
+            url = url.Split('#')[0];
+        }
         if (MyListingsImport.IsRetiredOwnedListUrl(url))
             throw new OwnedListConnectivityPendingException(
                 "삭제된 구 관리목록 주소는 조회하지 않습니다: " + MyListingsImport.SafeOfficialPath(url),
@@ -903,7 +940,8 @@ internal sealed partial class AutomationForm
             EventHandler<Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs>? completed = null;
             starting = (_, e) =>
             {
-                if (targetId is null && string.Equals(e.Uri, url, StringComparison.OrdinalIgnoreCase))
+                if (targetId is null && (string.Equals(e.Uri, url, StringComparison.OrdinalIgnoreCase) ||
+                    (expectOwnedList && MyListingsImport.SameOwnedListDocument(e.Uri, url))))
                     targetId = e.NavigationId;
             };
             completed = (_, e) =>
@@ -915,7 +953,9 @@ internal sealed partial class AutomationForm
             _web.NavigationCompleted += completed;
             try
             {
-                _web.CoreWebView2.Navigate(url);
+                if (expectOwnedList && MyListingsImport.SameOwnedListDocument(_web.Source?.AbsoluteUri, url))
+                    _web.CoreWebView2.Reload();
+                else _web.CoreWebView2.Navigate(url);
                 var response = await done.Task.WaitAsync(TimeSpan.FromSeconds(25), token);
                 if (response.IsSuccess)
                 {
