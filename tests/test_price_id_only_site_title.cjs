@@ -16,7 +16,10 @@ const readback = automation.slice(automation.indexOf('private async Task<SitePri
 
 assert.match(submitFlow,/LocateOwnedListRepostAsync\(job, token, requireRepostButton: false\)/);
 assert.match(submitFlow,/records = page\.Listings\.Where\(x => x\.ListingNumber == job\.ListingNumber &&\s*x\.TradeSide == job\.OriginalTradeSide/);
-assert.match(submitFlow,/records\.Count != 1 \|\| !TrySitePrice\(records\[0\]\.Price, out var current\)/);
+assert.match(submitFlow,/page\.VerifiedRegistrationPrices\.GetValueOrDefault\(job\.ListingNumber, ""\)/);
+assert.match(submitFlow,/records\.Count == 1 \? records\[0\]\.Price : ""/);
+assert.match(submitFlow,/!TrySitePrice\(observedPrice, out var current\)/);
+assert.match(submitFlow,/if \(records\.Count != 1\)/);
 assert.match(submitFlow,/string siteTitleSnapshot = records\[0\]\.Title;/);
 assert.doesNotMatch(submitFlow,/PriceReadbackTitle\(records\[0\]\.Title\)\s*!=\s*PriceReadbackTitle\(job\.Title\)/);
 assert.doesNotMatch(submitFlow,/HasSuspiciousDuplicatedLevel\(job\.Title\)/);
@@ -39,3 +42,4 @@ assert.match(script,/if\(p\.titleChanged\(\)\|\|p\.money\(p\.priceInput\.value\)
 const submissionScripts=script.slice(script.indexOf('public const string VerifyNativePriceInputScript'));
 assert.doesNotMatch(submissionScripts.replace(/\/\/[^\n]*/g,''),/\bfetch\s*\(|\bnew\s+FormData\s*\(/);
 console.log('PASS exact listing ID and target price verify changes regardless of historical title differences');
+

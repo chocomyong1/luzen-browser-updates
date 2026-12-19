@@ -726,10 +726,11 @@ internal sealed partial class AutomationForm
             !/^\/myroom\/(buy|sell)\/registered$/i.test(location.pathname))return false;
           const label=e=>String(e.innerText||e.textContent||'').trim();
           const named=e=>[label(e),e.getAttribute('aria-label'),e.getAttribute('title')]
-            .some(t=>/^(다음|다음 페이지|next|next page)$/i.test(String(t||'').trim()));
+            .some(t=>/^(다음|다음 페이지|next|next page|go to next page)$/i.test(String(t||'').trim()));
           const visible=e=>e.isConnected && e.getClientRects().length>0 && !e.disabled &&
-            e.getAttribute('aria-disabled')!=='true';
-          const candidates=[...document.querySelectorAll('button')].filter(e=>visible(e)&&named(e)&&
+            e.getAttribute('aria-disabled')!=='true'&&e.getAttribute('data-disabled')!=='true';
+          const links=[...document.querySelectorAll('a[data-slot="pagination-link"][aria-label="Go to next page"][href="#"]')];
+          const candidates=[...document.querySelectorAll('button'),...links].filter(e=>visible(e)&&named(e)&&
             e.getAttribute('type')!=='submit' && (!e.closest('form')||e.getAttribute('type')==='button'));
           const safe=candidates.filter(e=>{
             for(let p=e.parentElement,i=0;p&&i<5;p=p.parentElement,i++){

@@ -1124,12 +1124,22 @@ internal sealed partial class AutomationForm
             var matched = await LocateOwnedListRepostAsync(job, token, requireRepostButton: false);
             if (matched.Status != "found")
                 throw new InvalidOperationException("등록번호에 직접 연결된 본인 물품 행을 확인할 수 없습니다: " + matched.Message);
-            var page = MyListingsImport.DecodePage(await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.ExtractPageScript));
+            var page = MyListingsImport.DecodePage(await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript()));
             var records = page.Listings.Where(x => x.ListingNumber == job.ListingNumber &&
                 x.TradeSide == job.OriginalTradeSide &&
                 MyListingsImport.IsOwnedListUrl(x.SourceListUrl)).ToList();
-            if (records.Count != 1 || !TrySitePrice(records[0].Price, out var current))
+            bool cardLayout = page.VisibleRegistrationNumbers.Contains(job.ListingNumber, StringComparer.Ordinal) &&
+                page.VerifiedRegistrationNumbers.Contains(job.ListingNumber, StringComparer.Ordinal);
+            string observedPrice = cardLayout
+                ? page.VerifiedRegistrationPrices.GetValueOrDefault(job.ListingNumber, "")
+                : records.Count == 1 ? records[0].Price : "";
+            if (page.LoginRequired || !MyListingsImport.IsOwnedListUrl(page.PageUrl) ||
+                MyListingsImport.IsSellListUrl(page.PageUrl) != (job.OriginalTradeSide == "판매") ||
+                !TrySitePrice(observedPrice, out var current))
                 throw new InvalidOperationException("해당 등록번호의 현재 사이트 단가를 정확히 읽지 못했습니다. 수정하지 않았습니다.");
+            AppendLog($"사이트 현재 단가 확인 (미제출): {job.ListingNumber} · {current:N0}원");
+            if (records.Count != 1)
+                throw new InvalidOperationException("사이트 현재 단가는 확인했지만 전체 수정폼 보호에 필요한 등록글 제목을 확인하지 못했습니다. 수정하지 않았습니다.");
             // Only the exact signed-in OWN-list number, side and server identify
             // this target. A historical VANTA title may differ from the site.
             // Capture the CURRENT site title solely to prevent the whole-form
@@ -1190,7 +1200,20 @@ internal sealed partial class AutomationForm
             if (bulkApproval) _reportSitePriceBatchStage?.Invoke("사이트 수정폼 확인 중");
             bool hasDetailUrl = MyListingsImport.IsSafeDetailUrl(record.ListingUrl, job.ListingNumber);
             bool hasEditUrl = MyListingsImport.IsSafeDetailUrl(record.EditUrl, job.ListingNumber);
-            if (hasDetailUrl || !hasEditUrl)
+            if (cardLayout)
+            {
+                if (!diagnosticOnly && !nativeSingleApproval)
+                    throw new InvalidOperationException("신형 구매 수정폼은 사용자 승인 가격만 적용할 수 있습니다.");
+                if (job.OriginalTradeSide != "구매")
+                    throw new InvalidOperationException("신형 수정폼은 구매글만 검증했습니다.");
+                var editButton = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
+                    SitePriceEdit.BuildRegisteredEditButtonScript(job.ListingNumber, false)));
+                if (editButton.Status != "ready") throw new InvalidOperationException(editButton.Message);
+                editButton = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
+                    SitePriceEdit.BuildRegisteredEditButtonScript(job.ListingNumber, true)));
+                if (editButton.Status != "opened") throw new InvalidOperationException(editButton.Message);
+            }
+            else if (hasDetailUrl || !hasEditUrl)
             {
                 AppendLog("실제 수정 화면 경로: 본인 등록글의 제목을 열고 상세 화면에서 수정하기 탐색 · " + job.ListingNumber);
                 var titleLink = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
@@ -1267,10 +1290,18 @@ internal sealed partial class AutomationForm
                 await Task.Delay(attempt == 0 ? 1100 : 650, token);
                 if (!IsAllowedCurrentPage()) throw new InvalidOperationException("수정 화면이 아이템매니아 공식 사이트를 벗어났습니다.");
                 form = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
-                    SitePriceEdit.BuildEditFormScript(job.ListingNumber, current.ToString(), desired.ToString(), false,
-                        siteTitleSnapshot, nativeSingleApproval || diagnosticOnly,
-                        restoreCurrentTitle: !diagnosticOnly)));
+                    cardLayout
+                        ? SitePriceEdit.BuildRegisteredEditFormScript(job.ListingNumber, current.ToString(),
+                            desired.ToString(), siteTitleSnapshot, false)
+                        : SitePriceEdit.BuildEditFormScript(job.ListingNumber, current.ToString(), desired.ToString(), false,
+                            siteTitleSnapshot, nativeSingleApproval || diagnosticOnly,
+                            restoreCurrentTitle: !diagnosticOnly)));
                 if (form.Status is "ready" or "diagnostic") break;
+            }
+            if (diagnosticOnly && cardLayout)
+            {
+                AppendLog("신형 구매 수정폼 읽기 전용 검증: " + form.Message + " · 제출 없음");
+                return form.Status == "ready";
             }
             if (diagnosticOnly)
             {
@@ -1353,24 +1384,29 @@ internal sealed partial class AutomationForm
             // while contact, category and editor checks run. Ensure that
             // genuine asynchronous submission chain is initialized before
             // any price is typed or any review checkpoint is persisted.
-            SitePriceEditResult siteChain = new();
-            for (int attempt = 0; attempt < 8; attempt++)
+            if (!cardLayout)
             {
-                token.ThrowIfCancellationRequested();
-                siteChain = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
-                    SitePriceEdit.OfficialPriceSubmitReadinessScript));
-                if (siteChain.Status == "ready") break;
-                await Task.Delay(350, token);
+                SitePriceEditResult siteChain = new();
+                for (int attempt = 0; attempt < 8; attempt++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    siteChain = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
+                        SitePriceEdit.OfficialPriceSubmitReadinessScript));
+                    if (siteChain.Status == "ready") break;
+                    await Task.Delay(350, token);
+                }
+                if (siteChain.Status != "ready")
+                    throw new InvalidOperationException("사이트 원본 비동기 제출 경로가 준비되지 않았습니다: " + siteChain.Message);
+                // The edit page binds FormChecker before its three initialization
+                // requests finish. In particular the free-pass response initializes
+                // the premium continuation used by the contact approval callback.
+                await submissionObserver.WaitForFormLoadAsync(token);
+                if (bulkApproval) _sitePriceBatchCancellation?.Token.ThrowIfCancellationRequested();
+                AppendLog("사이트 수정폼 초기 조회 완료 (안심번호·파워 등록권·무료 이용권)");
+                AppendLog("구매글 사이트 비동기 제출 경로 준비 확인 (연락처·카테고리·에디터·최종 POST)");
+
             }
-            if (siteChain.Status != "ready")
-                throw new InvalidOperationException("사이트 원본 비동기 제출 경로가 준비되지 않았습니다: " + siteChain.Message);
-            // The edit page binds FormChecker before its three initialization
-            // requests finish. In particular the free-pass response initializes
-            // the premium continuation used by the contact approval callback.
-            await submissionObserver.WaitForFormLoadAsync(token);
-            if (bulkApproval) _sitePriceBatchCancellation?.Token.ThrowIfCancellationRequested();
-            AppendLog("사이트 수정폼 초기 조회 완료 (안심번호·파워 등록권·무료 이용권)");
-            AppendLog("구매글 사이트 비동기 제출 경로 준비 확인 (연락처·카테고리·에디터·최종 POST)");
+            else AppendLog("신형 공식 구매 수정폼 확인 · 사이트 원본 재등록 버튼 사용");
 
             // Subscribe BEFORE the click. Previously the first readback
             // navigation could interrupt the POST that the site initiated.
@@ -1392,15 +1428,18 @@ internal sealed partial class AutomationForm
             try
             {
                 var result = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
-                    SitePriceEdit.BuildEditFormScript(job.ListingNumber, current.ToString(), desired.ToString(), true,
-                        siteTitleSnapshot, nativeSingleApproval, trustedOneClick: true, nativeKeyboardPrice: true,
-                        restoreCurrentTitle: true)));
+                    cardLayout
+                        ? SitePriceEdit.BuildRegisteredEditFormScript(job.ListingNumber, current.ToString(),
+                            desired.ToString(), siteTitleSnapshot, true)
+                        : SitePriceEdit.BuildEditFormScript(job.ListingNumber, current.ToString(), desired.ToString(), true,
+                            siteTitleSnapshot, nativeSingleApproval, trustedOneClick: true, nativeKeyboardPrice: true,
+                            restoreCurrentTitle: true)));
                 submitScriptNote = result.Message;
                 if (result.Status != "input-ready")
                     throw new InvalidOperationException("사이트 가격 입력칸 검증 실패: " + result.Message);
                 AppendLog("사이트 가격칸 실제 입력 준비: " + result.Message);
                 var preflight = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
-                    SitePriceEdit.OfficialPricePreflightScript));
+                    cardLayout ? SitePriceEdit.RegisteredPricePreflightScript : SitePriceEdit.OfficialPricePreflightScript));
                 if (preflight.Status != "ready")
                     throw new InvalidOperationException("사이트 수정폼 입력 검증: " + preflight.Message);
                 AppendLog("사이트 구매글 제출 전 검증: " + preflight.Message);
@@ -1409,7 +1448,7 @@ internal sealed partial class AutomationForm
                 // the first-party FormChecker conditions at the NEW price
                 // before saving a checkpoint or clicking the submit button.
                 var typedPreflight = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
-                    SitePriceEdit.OfficialPricePreflightScript));
+                    cardLayout ? SitePriceEdit.RegisteredPricePreflightScript : SitePriceEdit.OfficialPricePreflightScript));
                 if (typedPreflight.Status != "ready")
                     throw new InvalidOperationException("변경 단가에 대한 사이트 제출 조건 미충족 (클릭 전 중단): " +
                         typedPreflight.Message);
@@ -1423,7 +1462,7 @@ internal sealed partial class AutomationForm
                     AppendLog("가격 입력칸 자릿수 검증 불일치 (사이트 제출 전): " + final.Message);
                     await ReplaceVerifiedSitePriceTextOnceAsync(desired, token);
                     typedPreflight = SitePriceEdit.Decode(await _web.CoreWebView2.ExecuteScriptAsync(
-                        SitePriceEdit.OfficialPricePreflightScript));
+                        cardLayout ? SitePriceEdit.RegisteredPricePreflightScript : SitePriceEdit.OfficialPricePreflightScript));
                     if (typedPreflight.Status != "ready")
                         throw new InvalidOperationException("단가 재입력 후 사이트 제출 조건 미충족 (클릭 전 중단): " +
                             typedPreflight.Message);
@@ -1531,7 +1570,7 @@ internal sealed partial class AutomationForm
             // contact check approved but the site has not started category
             // validation. This alternative never re-clicks the original
             // re-registration button or sends a synthetic form POST.
-            bool requiresSiteConfirmation = _unattendedSitePriceEdit &&
+            bool requiresSiteConfirmation = !cardLayout && _unattendedSitePriceEdit &&
                 await WaitForOfficialPremiumPromptAsync(submissionObserver, token);
             bool approvedZeroConfirmation = requiresSiteConfirmation && backgroundApproved;
             if (approvedZeroConfirmation)
@@ -1539,7 +1578,7 @@ internal sealed partial class AutomationForm
             var observing = requiresSiteConfirmation && !approvedZeroConfirmation
                 ? submissionObserver.WaitAsync(token, TimeSpan.FromMinutes(2))
                 : submissionObserver.WaitAsync(token);
-            if (_unattendedSitePriceEdit && !bulkApproval && !requiresSiteConfirmation &&
+            if (!cardLayout && _unattendedSitePriceEdit && !bulkApproval && !requiresSiteConfirmation &&
                 string.IsNullOrEmpty(_sitePriceEditDialogWarning))
                 await TryAdvanceOfficialFreeRegistrationAsync(submissionObserver, observing, token);
             var observed = await observing;
@@ -1786,6 +1825,21 @@ internal sealed partial class AutomationForm
     {
         string firstPage = job.OriginalTradeSide == "판매"
             ? MyListingsImport.SellListingsUrl : MyListingsImport.BuyListingsUrl;
+        if (job.OriginalTradeSide == "구매" && (new Uri(firstPage).AbsolutePath is "/myroom/buy/registered" or "/myroom/buy"))
+        {
+            await NavigateOwnedListAsync(firstPage, token);
+            var match = await LocateOwnedListRepostAsync(job, token, requireRepostButton: false);
+            if (match.Status != "found")
+                return new SitePriceReadback { Message = "신형 관리목록에서 동일 등록번호를 확인하지 못했습니다. 재제출 없음." };
+            var observed = MyListingsImport.DecodePage(await _web.CoreWebView2!.ExecuteScriptAsync(
+                MyListingsImport.BuildExtractPageScript()));
+            if (observed.LoginRequired || !MyListingsImport.IsOwnedListUrl(observed.PageUrl) ||
+                MyListingsImport.IsSellListUrl(observed.PageUrl) || !observed.VerifiedRegistrationPrices.TryGetValue(job.ListingNumber, out var amount) ||
+                !TrySitePrice(amount, out var price))
+                return new SitePriceReadback { Message = "신형 관리목록에서 동일 등록번호의 단가를 읽지 못했습니다. 재제출 없음." };
+            return new SitePriceReadback { ExactIdVerified = price == target, ExactCurrentPrice = price,
+                Message = $"동일 등록번호 {job.ListingNumber} · 사이트 현재 단가 {price:N0}원 확인." };
+        }
         var queue = new Queue<string>();
         queue.Enqueue(firstPage);
         if (MyListingsImport.IsOwnedListUrl(job.SourceListUrl)) queue.Enqueue(job.SourceListUrl);
@@ -1815,12 +1869,12 @@ internal sealed partial class AutomationForm
                 MyListingsImport.IsSellListUrl(url) != (job.OriginalTradeSide == "판매") ||
                 !visited.Add(url)) continue;
             await NavigateOwnedListAsync(url, token);
-            var page = MyListingsImport.DecodePage(await _web.CoreWebView2!.ExecuteScriptAsync(MyListingsImport.ExtractPageScript));
+            var page = MyListingsImport.DecodePage(await _web.CoreWebView2!.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript()));
             // If a transient page rendered empty, do not infer deletion.
             if (page.Listings.Count == 0 && !page.IsEmptyList)
             {
                 await Task.Delay(750, token);
-                page = MyListingsImport.DecodePage(await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.ExtractPageScript));
+                page = MyListingsImport.DecodePage(await _web.CoreWebView2.ExecuteScriptAsync(MyListingsImport.BuildExtractPageScript()));
             }
             totalRows += page.Listings.Count;
             foreach (var row in page.Listings)
@@ -1962,4 +2016,5 @@ internal sealed partial class AutomationForm
         AppendLog(_sitePriceEditDialogWarning);
     }
 }
+
 

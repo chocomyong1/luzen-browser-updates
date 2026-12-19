@@ -25,13 +25,17 @@ const readStart = code.indexOf('private async Task<SitePriceReadback> ReadSitePr
 const readEnd = code.indexOf('private void HandleSitePriceEditScriptDialog(', readStart);
 const read = code.slice(readStart, readEnd);
 assert(readStart > confirmStart && readEnd > readStart);
-assert.match(read, /MyListingsImport\.ExtractPageScript/);
+assert.match(read, /MyListingsImport\.BuildExtractPageScript\(\)/);
+assert.match(read, /observed\.VerifiedRegistrationPrices\.TryGetValue\(job\.ListingNumber, out var amount\)/);
+assert.match(read, /ExactIdVerified = price == target/);
+assert.doesNotMatch(read, /MyListingsImport\.ExtractPageScript/);
 assert.match(read, /matchingOld\.Add\(row\)/);
 assert.match(read, /newCandidates\.Add\(row\.ListingNumber, row\)/);
 assert.match(read, /새 등록번호 후보/);
-assert.doesNotMatch(read, /job\.ListingNumber\s*=|\.click\(\)|BuildEditFormScript\(/,
+assert.doesNotMatch(read, /job\.ListingNumber\s*=|\.click\(\)|Build(?:Registered)?EditFormScript\(/,
   '사이트 번호 후보는 자동으로 재연결하거나 제출할 수 없습니다');
 assert.match(code.slice(confirmStart, readStart), /return readback\.ExactIdVerified/,
   '새 등록번호 후보만으로 자동 성공 처리해서는 안 됩니다');
 
 console.log('PASS pending price submissions block duplicates; read-only list scan reports new ID candidates only');
+

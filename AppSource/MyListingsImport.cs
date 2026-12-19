@@ -43,6 +43,9 @@ internal sealed class ExistingListingPage
     // Independently verified first-party links, even if their text is empty.
     // Never treat these ID-only rows as imported price/title records.
     public List<string> VerifiedRegistrationNumbers { get; set; } = new();
+    // Exact-ID cards with an independently labelled, unambiguous unit price.
+    // Kept separate from import records: a card may not expose a full title.
+    public Dictionary<string, string> VerifiedRegistrationPrices { get; set; } = new();
     public IEnumerable<string> VisibleRegistrationNumbers =>
         Listings.Select(x => x.ListingNumber).Concat(VerifiedRegistrationNumbers)
             .Where(x => Regex.IsMatch(x ?? "", @"^\d{8,20}$", RegexOptions.CultureInvariant))
@@ -735,6 +738,22 @@ internal static class MyListingsImport
     return {url:unique(fallback).length===1?unique(fallback)[0]:'',editUrl};
   };
   const listings=[], signatures=new Set(), verifiedRegistrationNumbers=new Set();
+  const verifiedRegistrationPrices=Object.create(null), cardRows=new Map(), ambiguousCardIds=new Set();
+  const cardUnitPrice=row=>{
+    // Only the visible, self-contained unit label + won value. Do not
+    // interpret a quantity, total, date, or a random price-class as a unit.
+    const exact=/^1\s*개\s*당\s*((?:[1-9]\d{0,2}(?:,\d{3})+)|(?:[1-9]\d*))\s*원$/;
+    const parts=[...row.querySelectorAll('*')].filter(e=>
+      /^(DIV|SPAN|P|STRONG|B|EM|TD)$/i.test(e.tagName) &&
+      (!e.getClientRects||e.getClientRects().length>0));
+    const matches=parts.map(e=>({e,m:exact.exec(norm(e.innerText||e.textContent))})).filter(x=>x.m);
+    // Parent and child can contain the same exact text. Keep the innermost
+    // occurrence, but reject multiple independent occurrences even if equal.
+    const innermost=matches.filter(x=>!matches.some(y=>y!==x&&x.e.contains?.(y.e)));
+    if(innermost.length!==1)return '';
+    const value=innermost[0].m[1], amount=Number(value.replace(/,/g,''));
+    return Number.isSafeInteger(amount)&&amount>=1000?value:'';
+  };
   const append=(row, title, header={}, values=[], known={}, verifiedId="") => {
     const id=verifiedId||getId(row);
     const {url,editUrl}=candidateUrls(row,id);
@@ -754,7 +773,8 @@ internal static class MyListingsImport
       const column=safeValue(get(type),type);
       if ((type==='game'||type==='server') && sharedColumn)
         return type==='game'?combined.game:combined.server;
-      return known[type] || column || fieldFromRow(row,type) || fieldFromText(row,type) ||
+      return (verifiedId && Object.prototype.hasOwnProperty.call(known,type) && type==='price') ? known[type] :
+        known[type] || column || fieldFromRow(row,type) || fieldFromText(row,type) ||
         ((type==='game'||type==='server') ? linked[type]||combined[type] : '');
     };
     listings.push({listingNumber:id,listingUrl:url,editUrl,sourceListUrl:pageUrl,tradeSide:side,
@@ -863,9 +883,18 @@ internal static class MyListingsImport
     // is clipped or the anchor is icon-only. Keep independent ID evidence
     // for navigation readiness; never manufacture a title or a price.
     verifiedRegistrationNumbers.add(id);
-    const title=clip(a.getAttribute?.('title')||a.innerText||a.textContent);
+    if(cardRows.has(id)&&cardRows.get(id)!==row){
+      ambiguousCardIds.add(id);delete verifiedRegistrationPrices[id];
+    }
+    cardRows.set(id,row);
+    const price=cardUnitPrice(row);
+    if(price&&!ambiguousCardIds.has(id))verifiedRegistrationPrices[id]=price;
+    const accessible=norm(a.getAttribute?.('aria-label'));
+    const title=clip(accessible.endsWith(' 상세 보기')
+      ? accessible.slice(0,-' 상세 보기'.length)
+      : a.getAttribute?.('title')||a.innerText||a.textContent);
     if(title && !/^(상세|보기|상세보기|수정|삭제|재등록|상품보기|상품상세)$/.test(clean(title))){
-      try{append(row,title,{},[],{},id);}catch{/* ID remains independently readable */}
+      try{append(row,title,{},[],{price},id);}catch{/* ID remains independently readable */}
     }
   }
   const nextPageUrls=[];
@@ -907,7 +936,7 @@ internal static class MyListingsImport
   const isEmptyList=docs.some(d=>/등록(된|한)?\s*(판매|구매|물품|상품)?.{0,8}(없습니다|없어요)|등록\s*내역이\s*없|검색\s*결과가\s*없/.test(clip(d.body?.innerText||'',7000)));
   return {pageUrl,loginRequired:false,isEmptyList,
     error:listings.length||verifiedRegistrationNumbers.size ? '' : (isEmptyList?'등록된 물품이 없습니다.':'목록 형식이 확인되지 않았습니다. 입력값 또는 URL을 요구하지 않습니다.'),
-    listings,verifiedRegistrationNumbers:[...verifiedRegistrationNumbers],nextPageUrls:nextPageUrls.slice(0,60),hasUnresolvedPagination};
+    listings,verifiedRegistrationNumbers:[...verifiedRegistrationNumbers],verifiedRegistrationPrices,nextPageUrls:nextPageUrls.slice(0,60),hasUnresolvedPagination};
 })()
 """;
     // Official current menu paths and explicitly verified replacements are injected.

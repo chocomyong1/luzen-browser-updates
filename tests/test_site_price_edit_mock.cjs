@@ -645,3 +645,57 @@ function editFormCase({ id = number, old = '10,000', priceFields = 1,
   assert.equal(badHost.clicked, 0);
   console.log('PASS wrong listing, stale price, multiple inputs, fake domain blocked');
 }
+
+
+// Dec 19 authenticated card/form fixture observed directly. No live writes.
+{
+  const route='/myroom/buy/registered', path=route+'/'+number+'/edit';
+  const location=new URL('https://www.itemmania.com'+path);
+  let clicked=0, hit=null;
+  const el=(tagName,name,value='',attrs={})=>{
+    const e={tagName,name,value,type:attrs.type||'text',isConnected:true,disabled:false,readOnly:false,
+      innerText:attrs.text||'',innerHTML:attrs.html||'',getClientRects:()=>[1],
+      getAttribute:k=>attrs[k]??null,scrollIntoView:()=>{hit=e;},
+      getBoundingClientRect:()=>({left:10,right:30,top:10,bottom:30}),contains:x=>x===e};
+    return e;
+  };
+  const price=el('INPUT','user_division_price','72,000',{'aria-label':'분할 단위당 구매금액'});
+  const titleField=el('INPUT','user_title',title);
+  const min=el('INPUT','user_quantity_min','1'),max=el('INPUT','user_quantity','9,995');
+  const unit=el('INPUT','user_division_unit','1'),character=el('INPUT','user_character_visible','character');
+  const editor=el('DIV','','',{'contenteditable':'true',text:'original description',html:'<p>original description</p>'});
+  const button=el('BUTTON','','',{type:'submit',text:'재등록'});
+  button.click=()=>clicked++;
+  const flags=['user_premium_time','user_icon_use','user_bluepen_use','user_quickicon_use','rereg_count','rereg_time']
+    .map(n=>el('INPUT',n,'0',{type:'hidden'}));
+  const options=['프리미엄','상품강조','퀵아이콘','자동재등록'].map(n=>el('BUTTON','','',{'aria-pressed':'false',text:n+' 100원'}));
+  const all=[price,titleField,min,max,unit,character,editor,...flags,...options,button];
+  const form={isConnected:true,querySelectorAll:q=>{
+    if(q==='button[type="submit"]')return [button];
+    if(q==='button[aria-pressed]')return options;
+    if(q==='[contenteditable="true"]')return [editor];
+    if(q.startsWith('input[')){const n=q.match(/name="([^"]+)"/)?.[1];return all.filter(e=>e.tagName==='INPUT'&&e.name===n);}
+    return all.filter(e=>e!==button);
+  }};
+  const document={querySelectorAll:q=>q==='main form'?[form]:[],elementFromPoint:()=>hit};
+  const window={};
+  const run=(prepare=false,expectedTitle=title)=>vm.runInNewContext(script('RegisteredEditFormScript')
+    .replace('__ARG__',JSON.stringify({number,oldPrice:'72000',newPrice:'73000',expectedTitle,prepare})),{document,window,location});
+  assert.equal(run().status,'ready');assert.equal(clicked,0);
+  assert.equal(run(true).status,'input-ready');
+  const p=window.__luzenPriceNativeProbe;assert(p.canType());price.value='73,000';assert(p.canType());
+  editor.innerHTML='<p>changed</p>';assert(!p.canType());editor.innerHTML='<p>original description</p>';
+  min.value='2';assert(!p.canType());min.value='1';
+  assert(p.canType());price.value='72,000';
+  assert.equal(run(false,'different title').status,'error');
+  const oldGet=options[0].getAttribute;
+  options[0].getAttribute=k=>k==='aria-pressed'?'true':oldGet(k);
+  assert.equal(run().status,'error');options[0].getAttribute=oldGet;
+  location.pathname=route+'/2026112100999999/edit';assert.equal(run().status,'error');
+  assert.equal(clicked,0);
+  console.log('PASS live-style new edit form exact ID and price; title, description, quantity and paid-option guards; no submit');
+}
+// All runtime price reads must inject the configured current routes.
+assert.doesNotMatch(automation,/ExecuteScriptAsync\(MyListingsImport\.ExtractPageScript\)/);
+assert.match(automation,/BuildRegisteredEditButtonScript/);
+assert.match(automation,/BuildRegisteredEditFormScript/);
