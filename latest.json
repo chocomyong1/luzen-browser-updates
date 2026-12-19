@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.79",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.79/LuzenBrowser_22.3.79_BinaryUpdate.zip",
-  "sha256": "bd5aeb39d2d5808aaf2682bb8a3e6c8f65a17a61b15828411ce1c8ce43c664ca",
+  "version": "22.3.80",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.80/LuzenBrowser_22.3.80_BinaryUpdate.zip",
+  "sha256": "36acae2d70a9e4b7c2ba43272960094a506bca817bb3d47c5248c4b5ef9c9a5c",
   "format": "binary",
-  "releaseNotes": "실제 LI 카드의 등록번호 링크를 제목과 독립적으로 읽어 관리목록 복구 대기 해소. 명시적 페이지 이동 버튼, 등록시각 검증 지원 및 기존 VPN·등록 설정과 미확정 제출 보호 유지."
+  "releaseNotes": "신형 구매 관리목록의 정확한 등록번호·단가·접근성 제목 및 수정폼 지원. 기존 제목·수량·상세설명·유료옵션 보호, 정확한 등록번호 결과 재조회 및 SPA 페이지 이동 보강. VPN·등록 설정 유지."
 }
