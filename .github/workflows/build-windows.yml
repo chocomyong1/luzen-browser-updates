@@ -23,7 +23,7 @@ permissions:
 # Cancel superseded builds so old versions cannot overwrite the newest feed.
 concurrency:
   # Isolate this release from an older Windows runner stuck during cancellation.
-  group: vanta-release-${{ github.ref }}-v22.3.82
+  group: vanta-release-${{ github.ref }}-v22.3.83
   cancel-in-progress: true
 
 jobs:
@@ -253,7 +253,7 @@ jobs:
       - name: Package binary-only update
         shell: pwsh
         run: |
-          $version = '22.3.82'
+          $version = '22.3.83'
           Copy-Item GemTracker/ItemMania_Gem_Tracker_v2_8_10_0.user.js Published/
           Compress-Archive -Path 'Published' -DestinationPath "LuzenBrowser_${version}_BinaryUpdate.zip" -CompressionLevel Optimal
           $digest = (Get-FileHash -Path "LuzenBrowser_${version}_BinaryUpdate.zip" -Algorithm SHA256).Hash
@@ -261,8 +261,8 @@ jobs:
       - name: Keep build artifact private
         uses: actions/upload-artifact@v4
         with:
-          name: vanta-windows-v22.3.82
-          path: LuzenBrowser_22.3.82_BinaryUpdate.zip
+          name: vanta-windows-v22.3.83
+          path: LuzenBrowser_22.3.83_BinaryUpdate.zip
           if-no-files-found: error
           retention-days: 7
       - name: Publish verified binary to existing automatic update channel
@@ -270,7 +270,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '22.3.82'
+          $version = '22.3.83'
           $fileName = "LuzenBrowser_${version}_BinaryUpdate.zip"
           $releaseDir = "releases/v${version}"
           New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
@@ -282,7 +282,7 @@ jobs:
             packageUrl = "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/$releaseDir/$fileName"
             sha256 = $digest
             format = 'binary'
-            releaseNotes = '오래된 보류 물품 자동 조회 및 정확한 등록번호 결과 복원. 정상 재등록 순번 복귀, 가격 보류 조회, 자동 확인 상태 분리. VPN·등록 설정 유지.'
+            releaseNotes = '동일 등록번호의 등록 시각 갱신 확인 시 사이트와 PC 간 1분 표시 차이를 허용하여 정상 재등록 오판 방지. 기존 보류 자동 조회 및 VPN·등록 설정 유지.'
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path latest.json -Encoding utf8
           git config user.name 'luzen-auto-release'
