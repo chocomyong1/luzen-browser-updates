@@ -119,6 +119,32 @@ assert.equal(pagination.hasUnresolvedPagination,true,
   'A JavaScript-only next group must not be silently considered a complete scan');
 console.log('PASS ItemMania imported rows + accessible pagination link and unresolved JS next group');
 
+// Actual Dec 19 SPA pager: all numbers and Next expose href="#".
+// Direct WebView navigation to that URL only changes the fragment and
+// produces no document NavigationCompleted event. Never enqueue it.
+{
+  const mkPager=(label,href,aria=null)=>({
+    className:'',innerText:label,textContent:label,
+    getAttribute:k=>({"href":href,"aria-label":aria,"data-slot":"pagination-link"}[k]??null),
+    closest:()=>null
+  });
+  const links=[mkPager('1','#'),mkPager('2','#'),mkPager('다음','#','Go to next page'),
+    mkPager('3','/myroom/buy/registered?page=3'),mkPager('4','#main-content')];
+  const pageDoc={title:'구매 등록 상품',body:{innerText:'구매 등록 물품 목록'},
+    querySelector:()=>null,querySelectorAll:sel=>sel==='a[href],area[href]'||sel==='a[onclick],button[onclick],a[href]'?links:[]};
+  const script=match[1].replace('const approvedManagedPaths=[]','const approvedManagedPaths=["/myroom/buy/registered"]');
+  const result=vm.runInNewContext(script,{document:pageDoc,location:new URL('https://www.itemmania.com/myroom/buy/registered?page=2'),URL},{timeout:5000});
+  assert.deepEqual(Array.from(result.nextPageUrls),['https://www.itemmania.com/myroom/buy/registered?page=3']);
+  assert.equal(result.hasUnresolvedPagination,true);
+  assert.match(src,/IsDirectOwnedListPageUrl[\s\S]*?!url\.Contains\('#'\)/);
+  assert.match(importer,/MyListingsImport\.SameOwnedListDocument\(_web\.Source\?\.AbsoluteUri, url\)[\s\S]*?_web\.CoreWebView2\.Reload\(\)/);
+  assert.match(importer,/TryReadNextOwnedListPageAsync\(page, selling, token\)/);
+  const runner=fs.readFileSync(__dirname+'/../AppSource/AutomationForm.cs','utf8');
+  assert.match(runner,/knownPages = _jobs\.Select[\s\S]*?MyListingsImport\.IsDirectOwnedListPageUrl\(u\)/);
+  assert.match(runner,/IsDirectOwnedListPageUrl\(next\)/);
+  console.log('PASS real href="#" SPA paginator excluded from direct URL queue, valid query retained');
+}
+
 // New list is a plain DIV card with an exact detail URL and one action, not a table.
 {
   const route='/myroom/buy/registered', id='2026112100123456';

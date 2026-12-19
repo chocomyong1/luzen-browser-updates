@@ -1842,10 +1842,10 @@ internal sealed partial class AutomationForm
         }
         var queue = new Queue<string>();
         queue.Enqueue(firstPage);
-        if (MyListingsImport.IsOwnedListUrl(job.SourceListUrl)) queue.Enqueue(job.SourceListUrl);
+        if (MyListingsImport.IsDirectOwnedListPageUrl(job.SourceListUrl)) queue.Enqueue(job.SourceListUrl);
         foreach (var url in _jobs.Where(j => j.SiteId == job.SiteId &&
                 j.OriginalTradeSide == job.OriginalTradeSide).Select(j => j.SourceListUrl)
-            .Where(MyListingsImport.IsOwnedListUrl).Distinct(StringComparer.OrdinalIgnoreCase))
+            .Where(MyListingsImport.IsDirectOwnedListPageUrl).Distinct(StringComparer.OrdinalIgnoreCase))
             queue.Enqueue(url);
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var matchingOld = new List<ExistingListingRecord>();
@@ -1865,7 +1865,7 @@ internal sealed partial class AutomationForm
         {
             token.ThrowIfCancellationRequested();
             var url = queue.Dequeue();
-            if (!MyListingsImport.IsOwnedListUrl(url) ||
+            if (!MyListingsImport.IsDirectOwnedListPageUrl(url) ||
                 MyListingsImport.IsSellListUrl(url) != (job.OriginalTradeSide == "판매") ||
                 !visited.Add(url)) continue;
             await NavigateOwnedListAsync(url, token);
@@ -1894,7 +1894,7 @@ internal sealed partial class AutomationForm
                     newCandidates.Add(row.ListingNumber, row);
             }
             foreach (var next in page.NextPageUrls)
-                if (MyListingsImport.IsOwnedListUrl(next) && !visited.Contains(next) &&
+                if (MyListingsImport.IsDirectOwnedListPageUrl(next) && !visited.Contains(next) &&
                     MyListingsImport.IsSellListUrl(next) == (job.OriginalTradeSide == "판매"))
                     queue.Enqueue(next);
             if (matchingOld.Count == 1 && TrySitePrice(matchingOld[0].Price, out var exactPrice) &&

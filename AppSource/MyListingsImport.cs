@@ -188,6 +188,16 @@ internal static class MyListingsImport
     }
 
 
+    // A live SPA pager uses href="#" and a click handler. A fragment is
+    // not a separate list document and cannot be put into a navigation queue.
+    public static bool IsDirectOwnedListPageUrl(string? url) =>
+        IsOwnedListUrl(url) && !IsRetiredOwnedListUrl(url) &&
+        !string.IsNullOrWhiteSpace(url) && !url.Contains('#');
+
+    public static bool SameOwnedListDocument(string? left, string? right) =>
+        IsOwnedListUrl(left) && IsOwnedListUrl(right) &&
+        string.Equals(CanonicalUrl(left), CanonicalUrl(right), StringComparison.OrdinalIgnoreCase);
+
     // Exact official domain match; never trust `itemmania.com.evil.invalid`.
     public static bool IsOfficialUrl(string? url)
     {
@@ -899,18 +909,22 @@ internal static class MyListingsImport
   }
   const nextPageUrls=[];
   const pagerSelector='[class*="paging"],[class*="pagination"],[id*="paging"],[id*="pagination"],.paginate';
-  const pagerLabel=e=>clean([e.innerText||e.textContent,e.getAttribute?.('title'),
+  const pagerLabel=e=>norm([e.innerText||e.textContent,e.getAttribute?.('title'),
     e.getAttribute?.('aria-label'),e.getAttribute?.('data-desc'),e.getAttribute?.('rel')].filter(Boolean).join(' '));
   const nextText=s=>/(^|\s)(?:다음(?:\s*페이지)?|next|forward|more|[>›»]{1,2})(?:\s|$)/i.test(s);
   const pagerLink=e=>{
     const cls=String(e.className||'');
-    return !!e.closest(pagerSelector)||/paging|pagination|page|next|pager/i.test(cls);
+    return e.getAttribute?.('data-slot')==='pagination-link'||!!e.closest(pagerSelector)||/paging|pagination|page|next|pager/i.test(cls);
   };
   // Include icon-only and accessible-name pager anchors, not only links
   // whose visible text literally says 'next'. Never invent page URLs.
   for(const d of docs)for(const a of d.querySelectorAll('a[href],area[href]')) {
-    let u; try {u=new URL(a.getAttribute('href'),pageUrl);}catch{continue;}
-    if(!official(u.href)||!ownPath(u.pathname)||u.href===pageUrl)continue;
+    const href=String(a.getAttribute('href')||'').trim();
+    // '#' is an SPA button target, not a document navigation. URL.hash
+    // may be empty even for a literal trailing '#', so check the raw href.
+    if(!href||href.includes('#'))continue;
+    let u; try {u=new URL(href,pageUrl);}catch{continue;}
+    if(!official(u.href)||!ownPath(u.pathname)||u.href===pageUrl||u.href.includes('#'))continue;
     const txt=clean(a.innerText||a.textContent);
     const label=pagerLabel(a), cls=String(a.className||'');
     const paging=pagerLink(a)||/page|pag|pg=/i.test(u.search);
@@ -925,6 +939,7 @@ internal static class MyListingsImport
     .some(e=>{
       if(!pagerLink(e)||!nextText(pagerLabel(e)))return false;
       const raw=String(e.getAttribute?.('href')||'').trim();
+      if(raw.startsWith('#'))return true;
       if(raw) {
         try {
           const u=new URL(raw,pageUrl);
