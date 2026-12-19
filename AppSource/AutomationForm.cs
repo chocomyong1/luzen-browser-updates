@@ -3631,6 +3631,14 @@ internal sealed partial class AutomationForm : Form
             javascriptOnlyNextPager |= page.HasUnresolvedPagination;
             numberRows += row.NumberRows;
             titleRows += row.TitleRows;
+            // The live registered-list pager is a client-side control. If it
+            // exposes no actual page URLs, prefer its verified Next mechanism
+            // over cached page addresses (some are stale or same-document).
+            if (page.HasUnresolvedPagination && page.NextPageUrls.Count == 0)
+            {
+                queue.Clear();
+                break;
+            }
             foreach (string link in page.NextPageUrls.Take(30))
                 if (MyListingsImport.IsDirectOwnedListPageUrl(link) && MyListingsImport.IsSellListUrl(link) == selling &&
                     !visited.Contains(link)) queue.Enqueue(link);
