@@ -27,7 +27,8 @@ internal static class OwnedListRepost
 {
     public static bool ConfirmsAttempt(OwnedListRepostResult row, string beforeStamp, DateTime attemptUtc, DateTime observedUtc)
     {
-        if (row.Status != "found" || string.IsNullOrWhiteSpace(beforeStamp) || row.Stamp == beforeStamp)
+        if (row.Status != "found" || string.IsNullOrWhiteSpace(beforeStamp) || row.Stamp == beforeStamp ||
+            observedUtc < attemptUtc)
             return false;
 
         // ItemMania shows Korean local time at minute resolution, with no year.
@@ -38,7 +39,12 @@ internal static class OwnedListRepost
         if (!TryReadStamp(beforeStamp, attemptMinute, out var before) ||
             !TryReadStamp(row.Stamp, observedMinute, out var after))
             return false;
-        return after >= attemptMinute && after > before;
+        // The site clock/display can be one minute behind the PC clock at a
+        // minute boundary (observed 11:19:00 click -> 11:18 site registration).
+        // Require strict advancement of the SAME verified ID's timestamp and
+        // accept only the immediately preceding minute, never an older or
+        // unchanged time. The observed-time parser still rejects future dates.
+        return after >= attemptMinute.AddMinutes(-1) && after > before;
     }
 
     // A still-active identical listing with an unchanged, strictly older

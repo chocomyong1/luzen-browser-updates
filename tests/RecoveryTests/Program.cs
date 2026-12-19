@@ -39,6 +39,27 @@ row.Status = "found"; row.Stamp = "invalid";
 Check(!OwnedListRepost.CanScheduleAfterQuietReadback(row, row.Stamp, attempt, attempt.AddHours(6), 30), "invalid stamp blocked");
 Console.WriteLine("PASS actual quiet recurring repost recovery policy");
 
+// Regression from the real Dec 19 log: row was 09:58, clicked at
+// 11:19:00 KST, exact same ID read back 11:18 at 11:19:14.
+var boundary = new DateTime(2026, 12, 19, 2, 19, 0, DateTimeKind.Utc);
+var confirmedRow = new OwnedListRepostResult { Status = "found", Stamp = "12-19 11:18" };
+Check(OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-19 09:58", boundary, boundary.AddSeconds(14)), "one-minute website clock lag is a confirmed exact-ID update");
+Check(!OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-19 11:18", boundary, boundary.AddSeconds(14)), "unchanged is never success");
+Check(!OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-19 11:19", boundary, boundary.AddSeconds(14)), "older than pre-click stamp is not success");
+Check(!OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-19 09:58", boundary, boundary.AddSeconds(-1)), "observation before attempt is invalid");
+confirmedRow.Stamp = "12-19 11:17";
+Check(!OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-19 09:58", boundary, boundary.AddSeconds(14)), "two-minute-old update is not proof");
+confirmedRow.Stamp = "12-19 11:19";
+Check(OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-19 09:58", boundary, boundary.AddSeconds(14)), "same-minute update remains success");
+confirmedRow.Stamp = "12-19 11:20";
+Check(!OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-19 09:58", boundary, boundary.AddSeconds(14)), "future display is not proof");
+confirmedRow.Status = "not-found"; confirmedRow.Stamp = "12-19 11:18";
+Check(!OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-19 09:58", boundary, boundary.AddSeconds(14)), "missing exact row never confirms");
+confirmedRow.Status = "found"; confirmedRow.Stamp = "12-31 23:59";
+var midnight = new DateTime(2026, 12, 31, 15, 0, 0, DateTimeKind.Utc);
+Check(OwnedListRepost.ConfirmsAttempt(confirmedRow, "12-31 22:20", midnight, midnight.AddSeconds(14)), "one-minute boundary across Korean New Year");
+Console.WriteLine("PASS exact Dec 19 false-hold reproduction and strict timestamp boundaries");
+
 namespace LuzenBrowserReplica
 {
     internal static class SiteOwnedRoutes { public static string[] KnownPaths() => Array.Empty<string>(); }
