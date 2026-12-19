@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "22.3.83",
-  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.83/LuzenBrowser_22.3.83_BinaryUpdate.zip",
-  "sha256": "be25704d68f4ad48e7d02fcdd8c8635dbf7ee3777dce9462a9736c3f3ee4e7c6",
+  "version": "22.3.84",
+  "packageUrl": "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/releases/v22.3.84/LuzenBrowser_22.3.84_BinaryUpdate.zip",
+  "sha256": "5ff00e1f3c1fbe2a8cb34c8779f3deee3772b37379f62bdaefb33185efec5569",
   "format": "binary",
-  "releaseNotes": "동일 등록번호의 등록 시각 갱신 확인 시 사이트와 PC 간 1분 표시 차이를 허용하여 정상 재등록 오판 방지. 기존 보류 자동 조회 및 VPN·등록 설정 유지."
+  "releaseNotes": "신형 관리목록의 # 페이지 이동 링크를 실제 URL 탐색에서 제외하고 검증된 페이지 버튼 및 등록번호 변화로 이동 확인. 같은 목록 재조회는 새로고침으로 처리. 기존 VPN·등록 설정 유지."
 }
