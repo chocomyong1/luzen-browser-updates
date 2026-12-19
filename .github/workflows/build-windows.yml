@@ -23,7 +23,7 @@ permissions:
 # Cancel superseded builds so old versions cannot overwrite the newest feed.
 concurrency:
   # Isolate this release from an older Windows runner stuck during cancellation.
-  group: vanta-release-${{ github.ref }}-v22.3.79
+  group: vanta-release-${{ github.ref }}-v22.3.80
   cancel-in-progress: true
 
 jobs:
@@ -253,7 +253,7 @@ jobs:
       - name: Package binary-only update
         shell: pwsh
         run: |
-          $version = '22.3.79'
+          $version = '22.3.80'
           Copy-Item GemTracker/ItemMania_Gem_Tracker_v2_8_10_0.user.js Published/
           Compress-Archive -Path 'Published' -DestinationPath "LuzenBrowser_${version}_BinaryUpdate.zip" -CompressionLevel Optimal
           $digest = (Get-FileHash -Path "LuzenBrowser_${version}_BinaryUpdate.zip" -Algorithm SHA256).Hash
@@ -261,8 +261,8 @@ jobs:
       - name: Keep build artifact private
         uses: actions/upload-artifact@v4
         with:
-          name: vanta-windows-v22.3.79
-          path: LuzenBrowser_22.3.79_BinaryUpdate.zip
+          name: vanta-windows-v22.3.80
+          path: LuzenBrowser_22.3.80_BinaryUpdate.zip
           if-no-files-found: error
           retention-days: 7
       - name: Publish verified binary to existing automatic update channel
@@ -270,7 +270,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '22.3.79'
+          $version = '22.3.80'
           $fileName = "LuzenBrowser_${version}_BinaryUpdate.zip"
           $releaseDir = "releases/v${version}"
           New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
@@ -282,7 +282,7 @@ jobs:
             packageUrl = "https://raw.githubusercontent.com/chocomyong1/luzen-browser-updates/main/$releaseDir/$fileName"
             sha256 = $digest
             format = 'binary'
-            releaseNotes = '실제 LI 카드의 등록번호 링크를 제목과 독립적으로 읽어 관리목록 복구 대기 해소. 명시적 페이지 이동 버튼, 등록시각 검증 지원 및 기존 VPN·등록 설정과 미확정 제출 보호 유지.'
+            releaseNotes = '신형 구매 관리목록의 정확한 등록번호·단가·접근성 제목 및 수정폼 지원. 기존 제목·수량·상세설명·유료옵션 보호, 정확한 등록번호 결과 재조회 및 SPA 페이지 이동 보강. VPN·등록 설정 유지.'
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path latest.json -Encoding utf8
           git config user.name 'luzen-auto-release'

@@ -164,3 +164,33 @@ console.log('PASS ItemMania imported rows + accessible pagination link and unres
   assert.equal(r.loginRequired,false);
   console.log('PASS observed ten LI card links with no titles still yield exact IDs without fabricated records');
 }
+
+
+// Live responsive card: empty overlay anchor gets its full title from aria-label,
+// mobile copy is hidden, one unit-price block is visible.
+{
+  const route='/myroom/buy/registered',id='2026112100123456';
+  const title='10 레벨 겁화 삽니다 24 시';
+  const a=fakeEl('A','',{href:route+'/'+id,'aria-label':title+' 상세 보기'});
+  const price=fakeEl('DIV','1개당72,000원');
+  price.getClientRects=()=>[1];
+  const hidden=fakeEl('DIV','1개당72,000원');hidden.getClientRects=()=>[];
+  const card=fakeEl('LI','로스트아크 카마인 '+title+' 1개당72,000원',{},[a,price,hidden]);
+  a.closest=()=>card;
+  let nodes=[a,price,hidden];
+  card.querySelectorAll=q=>q==='*'?nodes:q==='a[href]'||q==='a,button,[data-url],[data-href]'?[a]:[];
+  const d={title:'구매 등록',body:{innerText:card.innerText},querySelector:()=>null,
+    querySelectorAll:q=>q==='a[href]'?[a]:[]};
+  const script=match[1].replace('const approvedManagedPaths=[]','const approvedManagedPaths=["'+route+'"]');
+  const run=()=>vm.runInNewContext(script,{document:d,location:new URL('https://www.itemmania.com'+route),URL});
+  assert.equal(run().listings[0].title,title);
+  assert.equal(run().listings[0].price,'72,000');
+  assert.equal(run().verifiedRegistrationPrices[id],'72,000');
+  price.textContent=price.innerText='총 72,000원';
+  assert.equal(run().verifiedRegistrationPrices[id],undefined);
+  assert.equal(run().listings[0].price,'');
+  price.textContent=price.innerText='1개당72,000원';
+  hidden.getClientRects=()=>[1];
+  assert.equal(run().verifiedRegistrationPrices[id],undefined,'duplicate visible prices blocked');
+  console.log('PASS actual responsive card aria-label, unique unit amount, total and duplicate rejection');
+}

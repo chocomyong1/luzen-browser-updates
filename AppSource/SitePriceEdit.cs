@@ -51,6 +51,113 @@ internal static class SitePriceEdit
             trustedOneClick,
             nativeKeyboardPrice, restoreCurrentTitle }), StringComparison.Ordinal);
 
+    public static string BuildRegisteredEditButtonScript(string number, bool click) =>
+        RegisteredEditButtonScript.Replace("__ARG__", JsonSerializer.Serialize(new { number, click }), StringComparison.Ordinal);
+
+    public static string BuildRegisteredEditFormScript(string number, string oldPrice, string newPrice,
+        string expectedTitle, bool prepare) =>
+        RegisteredEditFormScript.Replace("__ARG__", JsonSerializer.Serialize(new
+        { number, oldPrice, newPrice, expectedTitle, prepare }), StringComparison.Ordinal);
+
+    // Audited against the live December 19 card UI: one overlay link and
+    // mobile + desktop copies of the edit button. Only the visible one can open.
+    public const string RegisteredEditButtonScript = """
+    (() => {
+      const a=__ARG__, result=(status,message)=>({status,message});
+      if(location.protocol!=='https:'||location.hostname!=='www.itemmania.com'||
+         location.pathname!=='/myroom/buy/registered'||!/^\d{8,20}$/.test(a.number))
+        return result('error','구매 등록목록 및 등록번호 미확인');
+      const id=e=>{try{const u=new URL(e.getAttribute('href'),location.href);
+        return u.origin===location.origin?u.pathname.match(/^\/myroom\/buy\/registered\/(\d{8,20})$/)?.[1]:null;}catch{return null;}};
+      const links=[...document.querySelectorAll('a[href]')].filter(e=>id(e)===a.number);
+      if(links.length!==1)return result('error','등록번호 상세 링크가 유일하지 않습니다');
+      const row=links[0].closest('li');
+      if(!row||[...row.querySelectorAll('a[href]')].filter(e=>id(e)).length!==1)
+        return result('error','등록번호가 유일한 카드가 아닙니다');
+      const buttons=[...row.querySelectorAll('button[type="button"][aria-label="수정"][title="수정"]')]
+        .filter(e=>e.isConnected&&e.getClientRects().length>0&&!e.disabled);
+      if(buttons.length!==1)return result('error','현재 카드의 수정 버튼을 유일하게 확인하지 못했습니다');
+      if(a.click)buttons[0].click();
+      return result(a.click?'opened':'ready','등록번호 카드의 공식 수정 버튼 확인');
+    })()
+    """;
+
+    // This new React form has no frmBuy or hidden listing ID. The exact
+    // first-party edit pathname, paired with the independently matched signed-in
+    // card and its title + current unit price, are the identity boundary.
+    public const string RegisteredEditFormScript = """
+    (() => {
+      const a=__ARG__, result=(status,message='',price='',x=0,y=0)=>({status,message,price,x,y});
+      const money=s=>String(s||'').replace(/[,\s]/g,'');
+      const old=money(a.oldPrice),desired=money(a.newPrice);
+      const exactPath=()=>location.protocol==='https:'&&location.hostname==='www.itemmania.com'&&
+        /^\d{8,20}$/.test(a.number)&&location.pathname==='/myroom/buy/registered/'+a.number+'/edit';
+      if(!exactPath()||!/^\d+$/.test(old)||!/^\d+$/.test(desired)||
+        Number(old)<1000||Number(desired)<1000||Number(desired)%10!==0)
+        return result('error','신형 구매 수정폼 경로·단가 검증 실패');
+      const forms=[...document.querySelectorAll('main form')];
+      if(forms.length!==1)return result('error','구매 수정폼이 유일하지 않습니다');
+      const form=forms[0], visible=e=>e.isConnected&&e.getClientRects().length>0&&!e.disabled;
+      const unique=q=>{const es=[...form.querySelectorAll(q)];return es.length===1?es[0]:null;};
+      const priceInput=unique('input[name="user_division_price"][aria-label="분할 단위당 구매금액"]');
+      const title=unique('input[name="user_title"]'), min=unique('input[name="user_quantity_min"]');
+      const max=unique('input[name="user_quantity"]'), unit=unique('input[name="user_division_unit"]');
+      const character=unique('input[name="user_character_visible"]'), editor=unique('[contenteditable="true"]');
+      const button=unique('button[type="submit"]');
+      const norm=s=>String(s||'').normalize('NFC').replace(/\s+/g,'');
+      if(!priceInput||!title||!min||!max||!unit||!character||!editor||!button||
+        ![priceInput,title,min,max,unit,character,editor,button].every(visible)||priceInput.readOnly||
+        norm(button.innerText)!=='재등록'||norm(a.expectedTitle).length<3||
+        norm(title.value)!==norm(a.expectedTitle)||money(priceInput.value)!==old)
+        return result('error','신형 수정폼 제목·현재 단가·필수 컨트롤 검증 실패');
+      if(![min,max,unit].every(e=>/^\d+$/.test(money(e.value))&&Number(money(e.value))>0)||
+        Number(money(min.value))>Number(money(max.value))||Number(money(unit.value))!==1||
+        !String(character.value||'').trim()||!String(editor.innerText||'').trim())
+        return result('error','분할 단위·수량·필수항목을 검증하지 못했습니다');
+      // Do not automatically purchase optional paid services. No new checkbox
+      // selection, character-name save, or title rewriting is performed.
+      for(const name of ['user_premium_time','user_icon_use','user_bluepen_use','user_quickicon_use','rereg_count','rereg_time']){
+        const e=unique('input[type="hidden"][name="'+name+'"]');
+        if(!e)return result('error','유료 옵션 원본 필드를 판별할 수 없습니다');
+      }
+      for(const label of ['프리미엄','상품강조','퀵아이콘','자동재등록']){
+        const paid=[...form.querySelectorAll('button[aria-pressed]')].filter(e=>visible(e)&&
+          String(e.innerText||'').split(/\s+/).includes(label));
+        if(paid.length!==1||paid[0].getAttribute('aria-pressed')!=='false')
+          return result('error','유료 서비스가 선택됐거나 상태를 확인할 수 없습니다');
+      }
+      if(!a.prepare)return result('ready','신형 구매 수정폼 등록번호·원본 제목·단가 확인',old);
+      const otherSelector='input,textarea,select,[contenteditable="true"],[role="checkbox"],[role="switch"],[aria-pressed]';
+      const elements=()=>[...form.querySelectorAll(otherSelector)].filter(e=>e!==priceInput);
+      const signature=e=>JSON.stringify([String(e.value??''),e.checked,e.getAttribute('aria-checked'),
+        e.getAttribute('data-state'),e.getAttribute('aria-pressed'),e.getAttribute('contenteditable')==='true'?e.innerHTML:null]);
+      const snapshots=elements().map(e=>({element:e,signature:signature(e)}));
+      const others=snapshots.map(o=>({element:o.element,value:String(o.element.value??'')}));
+      const titleValue=title.value;
+      const titleChanged=()=>!title.isConnected||title.value!==titleValue;
+      const intact=()=>{
+        const current=elements();
+        return exactPath()&&form.isConnected&&priceInput.isConnected&&button.isConnected&&
+          !priceInput.disabled&&!priceInput.readOnly&&!button.disabled&&!titleChanged()&&
+          current.length===snapshots.length&&snapshots.every((o,i)=>current[i]===o.element&&
+            o.element.isConnected&&signature(o.element)===o.signature);
+      };
+      priceInput.scrollIntoView({block:'center',inline:'center'});
+      const rect=priceInput.getBoundingClientRect(),x=(rect.left+rect.right)/2,y=(rect.top+rect.bottom)/2;
+      const at=()=>{const hit=document.elementFromPoint(x,y);return hit===priceInput||priceInput.contains(hit);};
+      if(!intact()||!at())return result('error','신형 단가 입력칸 위치 검증 실패');
+      const probe={form,button,priceInput,others,desired,money,titleChanged,
+        clickSeen:false,submitSeen:false,guardBlocked:false,canType:intact,canStartTyping:()=>intact()&&at()};
+      window.__luzenPriceNativeProbe=probe;
+      return result('input-ready','신형 수정폼 가격 외 입력값·상세설명·옵션 원본 보존 확인',old,x,y);
+    })()
+    """;
+
+    public const string RegisteredPricePreflightScript = """
+    (()=>({status:window.__luzenPriceNativeProbe?.canType?.()===true?'ready':'error',
+      message:'신형 수정폼 등록번호 및 가격 외 모든 필드 확인'}))()
+    """;
+
     // Read-only inspection of the authentic signed-in edit form. Never
     // return field values, inline source, cookies, query strings or tokens.
     public static string BuildSubmitBindingsInspectionScript(string number) =>
@@ -1063,3 +1170,4 @@ internal static class SitePriceEdit
     })()
     """;
 }
+

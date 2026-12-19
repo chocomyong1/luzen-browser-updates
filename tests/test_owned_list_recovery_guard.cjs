@@ -67,11 +67,16 @@ console.log('PASS system-wide unrendered-list cooldown, B VPN + DOM probe, manua
   const one=button('1'),two=button('2'),next=button('다음'),repost=button('재등록');
   const parent={tagName:'DIV',querySelectorAll:q=>q==='a[href]'?[]:[one,two,next]};
   next.parentElement=parent;
-  const document={querySelectorAll:q=>[one,two,next,repost]};
+  const document={querySelectorAll:q=>q==='button'?[one,two,next,repost]:[]};
   const run=pathname=>vm.runInNewContext(script,{document,location:{protocol:'https:',hostname:'www.itemmania.com',pathname}});
   assert.equal(run('/myroom/buy/registered'),true);assert.equal(clicks,1);
   assert.equal(run('/myroom/buy/registered/1234567890123456'),false);assert.equal(clicks,1);
   parent.querySelectorAll=q=>q==='a[href]'?[{getAttribute:()=>'/myroom/buy/registered/1234567890123456'}]:[one,two,next];
   assert.equal(run('/myroom/buy/registered'),false);assert.equal(clicks,1);
-  console.log('PASS numeric pager alone may advance, detail pages and listing action container blocked');
+  parent.querySelectorAll=q=>q==='a[href]'?[next]:[one,two,next];
+  next.tagName='A';next.textContent='다음';
+  next.getAttribute=k=>({'href':'#','aria-label':'Go to next page','data-slot':'pagination-link'}[k]??null);
+  document.querySelectorAll=q=>q==='button'?[repost]:[next];
+  assert.equal(run('/myroom/buy/registered'),true);assert.equal(clicks,2);
+  console.log('PASS numeric pager alone may advance, including actual SPA anchor; detail pages and listing action container blocked');
 }
