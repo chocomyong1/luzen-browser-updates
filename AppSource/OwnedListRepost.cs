@@ -41,6 +41,21 @@ internal static class OwnedListRepost
         return after >= attemptMinute && after > before;
     }
 
+    // A still-active identical listing with an unchanged, strictly older
+    // registration minute after a full quiet interval is not a new listing.
+    // This proves a safe future recurring slot, not success of the old attempt.
+    public static bool CanScheduleAfterQuietReadback(OwnedListRepostResult row, string beforeStamp,
+        DateTime attemptUtc, DateTime observedUtc, int intervalMinutes)
+    {
+        if (row.Status != "found" || row.Stamp != beforeStamp ||
+            observedUtc - attemptUtc < TimeSpan.FromMinutes(Math.Max(30, intervalMinutes)))
+            return false;
+        var attempt = DateTime.SpecifyKind(attemptUtc, DateTimeKind.Utc).AddHours(9);
+        var minute = attempt.AddTicks(-(attempt.Ticks % TimeSpan.TicksPerMinute));
+        return TryReadStamp(beforeStamp, minute, out var before) && before < minute &&
+            minute - before <= TimeSpan.FromDays(7);
+    }
+
     private static bool TryReadStamp(string stamp, DateTime latest, out DateTime value)
     {
         // The most recent matching calendar date handles December/January rollover.

@@ -8,5 +8,7 @@
   <ItemGroup>
     <Compile Include="../../AppSource/LoginRecoveryAttemptTracker.cs" Link="LoginRecoveryAttemptTracker.cs" />
     <Compile Include="../../AppSource/RecoveryRelaunch.cs" Link="RecoveryRelaunch.cs" />
+    <Compile Include="../../AppSource/OwnedListRepost.cs" Link="OwnedListRepost.cs" />
+    <Compile Include="../../AppSource/OwnedListingTitleIdentity.cs" Link="OwnedListingTitleIdentity.cs" />
   </ItemGroup>
 </Project>

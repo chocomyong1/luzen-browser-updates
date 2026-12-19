@@ -191,6 +191,63 @@ internal sealed partial class AutomationForm
         }
     }
 
+    // Background price reconciliation never writes the site or approves a
+    // pending price. It only releases a verified local checkpoint, retaining
+    // an unreflected desired price as an unapproved, disabled reservation.
+    private async Task ReconcileHeldPriceAutomaticallyAsync(ListingJob job, CancellationToken token)
+    {
+        if (!job.CanAutoCheckPrice || !IsRegisteredOwnedBuyPriceTarget(job) ||
+            !TrySitePrice(job.PendingSitePriceTarget, out long target)) return;
+        string account = ItemManiaAccountStore.Load(_system).UserId;
+        if (string.IsNullOrWhiteSpace(account) ||
+            !string.Equals(job.SiteId, account, StringComparison.OrdinalIgnoreCase)) return;
+        var result = await ReadSitePriceAfterRepostAsync(job, target, token);
+        token.ThrowIfCancellationRequested();
+        if (!job.CanAutoCheckPrice || !TrySitePrice(job.PendingSitePriceTarget, out long latestTarget) ||
+            latestTarget != target || result.ExactCurrentPrice is not long current) return;
+        bool applied = result.ExactIdVerified && current == target;
+        bool unchanged = !applied && TrySitePrice(job.VerifiedSitePrice, out long previousPrice) &&
+            current == previousPrice;
+        if (!applied && !unchanged) return;
+        var previous = (job.Price, job.VerifiedSitePrice, job.VerifiedSitePriceUtc,
+            job.PendingSitePriceTarget, job.PriceEditSiteTitleSnapshot, job.SchedulerApprovedSitePriceTarget,
+            job.RequiresReview, job.Enabled, job.NextDueUtc, job.LastStatus);
+        try
+        {
+            job.VerifiedSitePrice = current.ToString();
+            job.VerifiedSitePriceUtc = DateTime.UtcNow;
+            job.PriceEditSiteTitleSnapshot = "";
+            job.SchedulerApprovedSitePriceTarget = "";
+            job.RequiresReview = false;
+            if (applied)
+            {
+                job.Price = current.ToString("N0");
+                job.PendingSitePriceTarget = "";
+                job.LastStatus = "사이트 가격 자동 확인 완료";
+                job.NextDueUtc = job.Enabled ? DateTime.UtcNow.AddMinutes(Math.Max(30, job.IntervalMinutes)) : DateTime.MaxValue;
+            }
+            else
+            {
+                // Preserve the user's requested price and existing actual
+                // price; no automatic price approval or second submit.
+                job.Enabled = false;
+                job.NextDueUtc = DateTime.MaxValue;
+                job.LastStatus = "기존 사이트 가격 자동 확인 · 변경 예약 미승인";
+            }
+            _config.Save();
+        }
+        catch
+        {
+            (job.Price, job.VerifiedSitePrice, job.VerifiedSitePriceUtc,
+                job.PendingSitePriceTarget, job.PriceEditSiteTitleSnapshot, job.SchedulerApprovedSitePriceTarget,
+                job.RequiresReview, job.Enabled, job.NextDueUtc, job.LastStatus) = previous;
+            throw;
+        }
+        ClearSubmissionReviewAlert(job);
+        AppendLog($"가격 보류 자동 확인 완료 (제출 없음): {job.ListingNumber} · {current:N0}원" +
+            (applied ? " · 요청 가격 확인" : " · 기존 가격 유지, 변경 미승인"));
+    }
+
     // Read-only view of the live scheduler. EstimatedUtc is NOT a promised
     // execution timestamp: site login, shared quotas and processing time can
     // delay it, and stopped/held systems intentionally show no estimate.
@@ -256,4 +313,5 @@ internal sealed partial class AutomationForm
         return snapshots;
     }
 }
+
 
