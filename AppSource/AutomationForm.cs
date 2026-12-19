@@ -3934,9 +3934,36 @@ internal sealed partial class AutomationForm : Form
         // repost. Do not stall another three seconds looking for an HTML modal.
         if (!string.IsNullOrWhiteSpace(_armedOwnListRepost) &&
             (_repostSuccessAlertSeen || _repostServerCooldownRejected || !string.IsNullOrWhiteSpace(_repostDialogBlocked))) return;
-        const string script = """
+        string script = """
         (() => {
           const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
+          const armed=__ARMED_REPOST__;
+          const marker=document.__vantaOwnedRepostConfirmation;
+          // The observed modern modal is an alertdialog (not role=dialog).
+          // Only a fresh exact-row click on the same official list can arm it.
+          if(armed && location.protocol==='https:' && location.hostname==='www.itemmania.com' &&
+             /^\/myroom\/(buy|sell)\/registered\/?$/i.test(location.pathname)){
+            const dialogs=[...document.querySelectorAll('[role="alertdialog"],[role="dialog"],dialog[open]')].filter(visible);
+            if(!dialogs.length)return {status:'not-confirmed'};
+            if(!marker || marker.number!==armed || marker.path!==location.pathname ||
+               Date.now()-marker.at>15000 || Date.now()<marker.at)
+              return {status:'ambiguous-confirmation'};
+            if(dialogs.length!==1 || dialogs[0].getAttribute('role')!=='alertdialog')
+              return {status:'ambiguous-confirmation'};
+            const dialog=dialogs[0];
+            const norm=s=>String(s||'').replace(/\s+/g,'');
+            const expected='재등록하시겠습니까?등록시간이현재로갱신되어목록상단에다시노출되고,만료기간이연장됩니다.취소재등록하기';
+            if(norm(dialog.innerText)!==expected)return {status:'ambiguous-confirmation'};
+            const buttons=[...dialog.querySelectorAll('button')].filter(visible);
+            const confirm=buttons.filter(e=>norm(e.innerText)==='재등록하기'&&!e.disabled&&
+              e.getAttribute('aria-disabled')!=='true'&&e.getAttribute('type')==='button');
+            if(buttons.length!==2 || confirm.length!==1 ||
+               buttons.filter(e=>norm(e.innerText)==='취소').length!==1)
+              return {status:'ambiguous-confirmation'};
+            delete document.__vantaOwnedRepostConfirmation; // consume BEFORE clicking, never twice
+            confirm[0].click();
+            return {status:'modern-repost-confirmed'};
+          }
           const dialogs=[...document.querySelectorAll('[role="dialog"],.modal.show,.modal[style*="display: block"],.layer_pop')]
             .filter(visible).filter(el=>/등록하시려는\s*물품이\s*위와\s*같습니까|해당\s*물품을\s*등록하시겠습니까/.test(el.innerText||''));
           if(dialogs.length!==1)return {status:'not-confirmed',count:dialogs.length};
@@ -3948,10 +3975,10 @@ internal sealed partial class AutomationForm : Form
           if(buttons.length!==1)return {status:'ambiguous-confirmation'};
           buttons[0].click(); return {status:'confirmed'};
         })()
-        """;
+        """.Replace("__ARMED_REPOST__", JsonSerializer.Serialize(_armedOwnListRepost));
         // Some sites show their confirmation dialog asynchronously. Poll the
         // ONE exact free confirmation briefly; never search for arbitrary OK.
-        var deadline = DateTime.UtcNow.AddSeconds(3);
+        var deadline = DateTime.UtcNow.AddSeconds(string.IsNullOrWhiteSpace(_armedOwnListRepost) ? 3 : 7);
         do
         {
             token.ThrowIfCancellationRequested();
@@ -3965,6 +3992,7 @@ internal sealed partial class AutomationForm : Form
             var status = result.RootElement.GetProperty("status").GetString() ?? "";
             if (status == "payment-dialog") throw new InvalidOperationException("결제/유료 등록 창이 감지되어 자동 진행을 중단했습니다.");
             if (status == "ambiguous-confirmation") throw new InvalidOperationException("등록 확인 버튼을 하나로 특정할 수 없어 중단했습니다.");
+            if (status == "modern-repost-confirmed") { AppendLog("신형 본인 물품 재등록 확인창 처리: " + _armedOwnListRepost); await Task.Delay(800, token); return; }
             if (status == "confirmed") { AppendLog("사이트의 무료 등록 확인창 처리"); await Task.Delay(800, token); return; }
             await Task.Delay(250, token);
         } while (DateTime.UtcNow < deadline);

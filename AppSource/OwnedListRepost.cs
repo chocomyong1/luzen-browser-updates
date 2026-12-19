@@ -300,6 +300,15 @@ internal static class OwnedListRepost
           return result('error','사이트 자체 재등록 함수 처리 오류; 중복 제출하지 않습니다');
         }
       }
+      // A modern card opens a separate free confirmation. Arm only this
+      // document, exact verified row and path, and reject any pre-existing modal.
+      if(/^\/myroom\/(buy|sell)\/registered\/?$/i.test(location.pathname)){
+        delete document.__vantaOwnedRepostConfirmation;
+        if([...document.querySelectorAll('[role="alertdialog"],[role="dialog"],dialog[open]')]
+            .some(e=>e.getClientRects().length && getComputedStyle(e).visibility!=='hidden'))
+          return result('error','이미 열려 있는 확인창이 있어 재등록 버튼을 누르지 않았습니다');
+        document.__vantaOwnedRepostConfirmation={number:arg.number,path:location.pathname,at:Date.now()};
+      }
       button.click();
       return {...result('clicked','검증된 물품 행 재등록 버튼 클릭 (성공 여부는 별도 검증)',matching[0].stamp),method:'row-click'};
     })()
