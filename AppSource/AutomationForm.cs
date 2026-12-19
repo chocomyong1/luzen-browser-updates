@@ -103,7 +103,8 @@ internal sealed partial class AutomationForm : Form
     // Check one held item periodically while the scheduler is otherwise idle.
     private CancellationTokenSource? _pendingReviewRun;
     private DateTime _nextPendingReviewUtc = DateTime.MaxValue;
-    private readonly Dictionary<string, int> _pendingRepostReadbackAttempts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime> _heldNextReadUtc = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (DateTime Attempt, string Stamp, DateTime SeenUtc)> _quietRepostReads = new(StringComparer.Ordinal);
     private int _pendingReviewCursor;
     private int _recoveredUncertainRepostsOnLaunch;
     // A signed-out B/C profile can redirect every managed-list request to
@@ -424,11 +425,13 @@ internal sealed partial class AutomationForm : Form
             AppendLog("V22: 자동 업데이트 준비 · 자동 헤더 일괄선택 · 조회 취소 후 실행");
             if (_recoveredUncertainRepostsOnLaunch > 0)
                 AppendLog($"이전 버전의 성공 미확정 재등록 {_recoveredUncertainRepostsOnLaunch}건을 재제출 차단했습니다. 이전 제출시각 정보가 없으므로 사이트 확인이 필요합니다.");
-            int pending = _jobs.Count(j => j.RequiresReview);
+            int autoChecking = _jobs.Count(j => j.CanAutoCheckHold);
+            if (autoChecking > 0) AppendLog($"보류 자동 조회 대상 {autoChecking}건 · 자동 시작 후 순차 확인 (제출 없음)");
+            int pending = _jobs.Count(j => j.RequiresReview && !j.CanAutoCheckHold);
             if (pending > 0)
             {
                 AppendLog($"확인 필요 {pending}건: 신규 등록·가격 변경 등 재제출 위험이 있는 작업만 수동 확인을 유지합니다.");
-                foreach (var review in _jobs.Where(j => j.RequiresReview).Take(10))
+                foreach (var review in _jobs.Where(j => j.RequiresReview && !j.CanAutoCheckHold).Take(10))
                     AppendLog($"보류 사유: {review.Server} · {review.ListingNumber} · {review.LastStatus} (이전 실행 포함)");
                 if (pending > 10)
                     AppendLog($"보류 사유: 나머지 {pending - 10}건은 물품 목록에서 확인하세요.");
@@ -1049,7 +1052,8 @@ internal sealed partial class AutomationForm : Form
     {
         if (_autoSummary.IsDisposed) return;
         int enabled = _jobs.Count(x => x.Enabled);
-        int pending = _jobs.Count(x => x.RequiresReview);
+        int pending = _jobs.Count(x => x.RequiresReview && !x.CanAutoCheckHold);
+        int checking = _jobs.Count(x => x.CanAutoCheckHold);
         int scheduledPrices = _jobs.Count(x => x.HasVisibleSitePriceRequest);
         string state = _schedulerRunning && _siteStructureSuspected
             ? "사이트 관리목록 구조 확인 필요" :
@@ -1061,7 +1065,7 @@ internal sealed partial class AutomationForm : Form
             ? "B VPN 연결 대기" : _sitePriceBatchRunning ? _state.Text :
             _schedulerRunning ? "자동 실행 중" : "중지/대기";
         string priceLabel = SitePriceEdit.AutomaticPriceSubmissionEnabled ? "가격 예약" : "미적용 가격 요청";
-        _autoSummary.Text = $"전체 {_jobs.Count}개     ·     자동 사용 {enabled}개     ·     {priceLabel} {scheduledPrices}개     ·     확인 필요 {pending}개     ·     {state}";
+        _autoSummary.Text = $"전체 {_jobs.Count}개     ·     자동 사용 {enabled}개     ·     {priceLabel} {scheduledPrices}개     ·     자동 확인 {checking}개     ·     확인 필요 {pending}개     ·     {state}";
     }
 
     private void EditAutoSelectedJob()
@@ -2462,7 +2466,7 @@ internal sealed partial class AutomationForm : Form
         var enabled = _jobs.Where(WantsWork).ToList();
         // A submitted-but-unverified same-ID repost may be READ again while
         // other valid jobs continue. Never turn this into another POST.
-        bool canCheckHeld = _jobs.Any(IsPendingRepostReadback);
+        bool canCheckHeld = _jobs.Any(j => j.CanAutoCheckHold || IsPendingRepostReadback(j));
         if (enabled.Count == 0 && !canCheckHeld)
         {
             int autoOn = _jobs.Count(j => j.Enabled);
@@ -2849,8 +2853,23 @@ internal sealed partial class AutomationForm : Form
         MarketPriceSlotAvailable?.Invoke();
         if (_busy) return;
 
-        // Normal posts take priority. A pending read-only check must never
-        // delay a different server that is already eligible to register.
+        // One bounded read-only slot every two minutes, even when every
+        // normal server has due work. Round-robin by last scheduled check;
+        // no expiry cliff or permanent two-probe limit for old holds.
+        if (DateTime.UtcNow >= _nextPendingReviewUtc || _nextPendingReviewUtc == DateTime.MaxValue)
+        {
+            _nextPendingReviewUtc = DateTime.UtcNow.AddMinutes(2);
+            var held = _jobs.Where(j => j.CanAutoCheckHold)
+                .Where(j => _heldNextReadUtc.GetValueOrDefault(j.Id) <= DateTime.UtcNow)
+                .OrderBy(j => _heldNextReadUtc.GetValueOrDefault(j.Id)).FirstOrDefault();
+            if (held is not null)
+            {
+                _heldNextReadUtc[held.Id] = DateTime.UtcNow.AddMinutes(5);
+                await VerifyOneHeldListingInBackgroundAsync(held);
+                return;
+            }
+        }
+        // Normal work still uses the existing quota and scheduling gates.
         var jobs = _jobs.Where(x => WantsWork(x) && x.NextDueUtc <= DateTime.UtcNow)
                         .OrderBy(x => x.LastSucceededUtc ?? DateTime.MinValue)
                         .ThenBy(x => x.NextDueUtc).ToList();
@@ -2915,31 +2934,6 @@ internal sealed partial class AutomationForm : Form
             await ExecuteJobAsync(job, false);
             _jobsGrid.Refresh();
             return;
-        }
-        // Only after other due submissions: read one uncertain same-ID repost,
-        // at most twice per process and one readback every three minutes.
-        // A readback never authorizes another POST when its timestamp is unchanged.
-        if (DateTime.UtcNow >= _nextPendingReviewUtc)
-        {
-            _nextPendingReviewUtc = DateTime.UtcNow.AddMinutes(3);
-            var held = _jobs.Where(IsPendingRepostReadback)
-                .Where(j => DateTime.UtcNow - j.PendingRepostAttemptUtc!.Value < TimeSpan.FromHours(4))
-                .Where(j => _pendingRepostReadbackAttempts.GetValueOrDefault(j.Id) < 2)
-                .OrderBy(j => _pendingRepostReadbackAttempts.GetValueOrDefault(j.Id))
-                .ThenBy(j => j.PendingRepostAttemptUtc).FirstOrDefault();
-            if (held is not null)
-            {
-                int probes = _pendingRepostReadbackAttempts.GetValueOrDefault(held.Id) + 1;
-                _pendingRepostReadbackAttempts[held.Id] = probes;
-                await VerifyOneHeldListingInBackgroundAsync(held);
-                if (held.RequiresReview && probes >= 2)
-                {
-                    held.LastStatus = "재등록 결과 2회 조회 미확정 · 사이트 확인 필요";
-                    _config.Save();
-                    AppendLog($"재등록 결과 2회 재조회 미확정 · 자동 재제출 금지: {held.Server} · {held.ListingNumber}");
-                }
-                return;
-            }
         }
         if (DateTime.UtcNow >= _nextSiteAuditUtc)
         {
@@ -3035,7 +3029,10 @@ internal sealed partial class AutomationForm : Form
             if (_autoLogin is not null)
                 await _autoLogin.WaitForLoginNavigationAsync(cancellation.Token);
             AppendLog($"보류 자동 확인: {candidate.Server} · {candidate.ListingNumber} (조회만, 재등록 없음)");
-            await ReconcilePendingRepostsAsync(cancellation.Token, candidate);
+            if (candidate.CanAutoCheckPrice)
+                await ReconcileHeldPriceAutomaticallyAsync(candidate, cancellation.Token);
+            else
+                await ReconcilePendingRepostsAsync(cancellation.Token, candidate);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

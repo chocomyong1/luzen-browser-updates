@@ -89,6 +89,27 @@ internal sealed class ListingJob
     public int IntervalMinutes { get; set; } = 30;
     public bool InitialCompleted { get; set; }
     public bool RequiresReview { get; set; }
+    // Read-only recovery eligibility is deliberately separate from WantsWork:
+    // an unresolved listing cannot submit until reconciliation has finished.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanAutoCheckRepost => RequiresReview && InitialCompleted &&
+        !PaidRegistration && (Operation == "재등록" || AutoRepost) &&
+        (OriginalTradeSide == "구매" || OriginalTradeSide == "판매") &&
+        ListingIdentity.HasNumber(ListingNumber) && PendingRepostAttemptUtc.HasValue &&
+        !string.IsNullOrWhiteSpace(PendingRepostBeforeStamp) &&
+        string.IsNullOrWhiteSpace(PendingSitePriceTarget) &&
+        string.IsNullOrWhiteSpace(PriceEditSiteTitleSnapshot);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanAutoCheckPrice => RequiresReview && InitialCompleted &&
+        (ImportedFromSite || (Operation == "구매등록" && LastSucceededUtc.HasValue)) &&
+        OriginalTradeSide == "구매" && ListingIdentity.HasNumber(ListingNumber) &&
+        !PendingRepostAttemptUtc.HasValue && string.IsNullOrWhiteSpace(PendingRepostBeforeStamp) &&
+        !string.IsNullOrWhiteSpace(PendingSitePriceTarget) &&
+        (LastStatus.Contains("가격", StringComparison.Ordinal) ||
+         !string.IsNullOrWhiteSpace(PriceEditSiteTitleSnapshot));
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanAutoCheckHold => CanAutoCheckRepost || CanAutoCheckPrice;
+
     // Persist the pre-submit site timestamp so an interrupted repost can be
     // reconciled read-only by exact listing ID on the next My Room scan.
     public string PendingRepostBeforeStamp { get; set; } = "";
@@ -125,6 +146,7 @@ internal sealed class ListingJob
     {
         get
         {
+            if (CanAutoCheckHold) return "자동 확인 대기";
             if (RequiresReview) return "확인 필요";
             if (LastStatus == "관리목록에 없음 · 자동 OFF") return LastStatus;
             if (LastStatus == "실행 중") return "실행 중";
@@ -150,7 +172,7 @@ internal sealed class ListingJob
     public bool SiteTitleDiffers => !string.IsNullOrWhiteSpace(SiteObservedTitle) &&
         !string.Equals(MyListingsImport.CleanImportedTitle(SiteObservedTitle),
             MyListingsImport.CleanImportedTitle(Title), StringComparison.Ordinal);
-    public string NextDueLocal => RequiresReview ? "확인 필요" :
+    public string NextDueLocal => CanAutoCheckHold ? "자동 조회 예정" : RequiresReview ? "확인 필요" :
         InitialCompleted && !AutoRepost && Operation != "재등록" ? "완료" :
         !Enabled ? "자동 꺼짐" :
         NextDueUtc == DateTime.MaxValue ? "예약 필요" :
@@ -351,4 +373,5 @@ internal sealed class AutomationConfiguration
         File.Move(temp, path, true);
     }
 }
+
 

@@ -160,7 +160,11 @@ internal sealed partial class AutomationForm
             }
             if (field is "NextDueLocal" or "LastStatus")
             {
-                if (job.RequiresReview)
+                if (job.CanAutoCheckHold)
+                {
+                    e.CellStyle.ForeColor = UiTheme.Muted;
+                }
+                else if (job.RequiresReview)
                 {
                     e.CellStyle.BackColor = UiTheme.WarningSurface;
                     e.CellStyle.ForeColor = UiTheme.Warning;
@@ -290,3 +294,4 @@ internal sealed partial class AutomationForm
         }
     }
 }
+

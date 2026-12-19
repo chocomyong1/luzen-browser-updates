@@ -272,12 +272,13 @@ internal sealed partial class AutomationForm
     // final alert. Never repost it again to find out. Revisit the exact owned
     // row and clear the hold only if its server-rendered timestamp changed
     // since the checkpoint saved BEFORE pressing the repost button.
-    private async Task<bool> ReadRepostConfirmationAsync(ListingJob job, string url, CancellationToken token)
+    private async Task<bool> ReadRepostConfirmationAsync(ListingJob job, string url, CancellationToken token, Action<OwnedListRepostResult>? observedRow = null)
     {
         string firstPage = MyListingsImport.IsSellListUrl(url)
             ? MyListingsImport.SellListingsUrl : MyListingsImport.BuyListingsUrl;
         await NavigateOwnedListAsync(firstPage, token);
         var row = await LocateOwnedListRepostAsync(job, token, requireRepostButton: false);
+        observedRow?.Invoke(row);
         bool confirmed = job.PendingRepostAttemptUtc is DateTime attempt &&
             OwnedListRepost.ConfirmsAttempt(row, job.PendingRepostBeforeStamp, attempt, DateTime.UtcNow);
         string stamp = string.IsNullOrWhiteSpace(row.Stamp) ? "확인 불가" : row.Stamp;
@@ -301,7 +302,47 @@ internal sealed partial class AutomationForm
             if (!MyListingsImport.IsOwnedListUrl(url)) continue;
             try
             {
-                if (!await ReadRepostConfirmationAsync(job, url, token)) continue;
+                string account = ItemManiaAccountStore.Load(_system).UserId;
+                if (string.IsNullOrWhiteSpace(account) ||
+                    !string.Equals(account, job.SiteId, StringComparison.OrdinalIgnoreCase)) continue;
+                OwnedListRepostResult? observed = null;
+                bool confirmed = await ReadRepostConfirmationAsync(job, url, token, row => observed = row);
+                token.ThrowIfCancellationRequested();
+                if (!confirmed)
+                {
+                    // A fresh read is not permission to repeat an uncertain
+                    // POST. Only a regular existing-ID job, two independent
+                    // stable reads after the full interval, and a future normal
+                    // slot may resume (never mark the previous attempt successful).
+                    var now = DateTime.UtcNow;
+                    if (!job.CanAutoCheckRepost || observed is null ||
+                        job.PendingRepostAttemptUtc is not DateTime attempt ||
+                        !OwnedListRepost.CanScheduleAfterQuietReadback(observed, job.PendingRepostBeforeStamp,
+                            attempt, now, job.IntervalMinutes))
+                    {
+                        _quietRepostReads.Remove(job.Id);
+                        continue;
+                    }
+                    if (!_quietRepostReads.TryGetValue(job.Id, out var prior) ||
+                        prior.Attempt != attempt || prior.Stamp != observed.Stamp)
+                    {
+                        _quietRepostReads[job.Id] = (attempt, observed.Stamp, now);
+                        continue;
+                    }
+                    if (now - prior.SeenUtc < TimeSpan.FromMinutes(2)) continue;
+                    _quietRepostReads.Remove(job.Id);
+                    job.RequiresReview = false;
+                    job.NextDueUtc = job.Enabled ? now.AddMinutes(Math.Max(30, job.IntervalMinutes)) : DateTime.MaxValue;
+                    job.LastStatus = "기존 등록글 유지 확인 · 다음 정상 순번 예약";
+                    job.PendingRepostBeforeStamp = "";
+                    job.PendingRepostAttemptUtc = null;
+                    _config.Save();
+                    ClearSubmissionReviewAlert(job);
+                    reconciled++;
+                    AppendLog("보류 자동 해제 (기존 글 2회 조회·이전 제출 성공 미기록·새 제출 없음): " + job.ListingNumber);
+                    continue;
+                }
+                _quietRepostReads.Remove(job.Id);
                 ClearSubmissionReviewAlert(job);
                 job.RequiresReview = false;
                 job.InitialCompleted = true;

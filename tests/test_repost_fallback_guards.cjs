@@ -82,11 +82,12 @@ const schedulerTick = automation.split('private async Task SchedulerTickAsync()'
   ?.split('private async Task VerifyOneHeldListingInBackgroundAsync')[0] || '';
 assert(schedulerTick.indexOf('await ExecuteJobAsync(job, false)') >= 0);
 assert.match(schedulerTick, /await VerifyOneHeldListingInBackgroundAsync\(held\)/);
-assert.match(schedulerTick, /_pendingRepostReadbackAttempts\.GetValueOrDefault\(j\.Id\) < 2/);
-assert.match(schedulerTick, /_nextPendingReviewUtc = DateTime\.UtcNow\.AddMinutes\(3\)/);
-assert(schedulerTick.indexOf('await ExecuteJobAsync(job, false)') <
-  schedulerTick.indexOf('await VerifyOneHeldListingInBackgroundAsync(held)'),
-  'safe read-only checks must follow normal eligible submissions');
+assert.match(schedulerTick, /_heldNextReadUtc\.GetValueOrDefault\(j\.Id\) <= DateTime\.UtcNow/);
+assert.match(schedulerTick, /_nextPendingReviewUtc = DateTime\.UtcNow\.AddMinutes\(2\)/);
+assert(schedulerTick.indexOf('await VerifyOneHeldListingInBackgroundAsync(held)') <
+  schedulerTick.indexOf('await ExecuteJobAsync(job, false)'),
+  'bounded read-only slots must not starve behind continuously due submissions');
+assert.doesNotMatch(schedulerTick, /TimeSpan\.FromHours\(4\)|_pendingRepostReadbackAttempts/);
 assert.match(automation, /if \(_busy \|\| !_schedulerRunning \|\| _myListingsImportRunning \|\| _pendingMyListingsImport\) return/);
 assert.match(automation, /await ReconcilePendingRepostsAsync\(cancellation\.Token, candidate\)/);
 assert.match(automation, /requireRepostButton \? false : null/);
@@ -101,7 +102,11 @@ const readback = myListingsUi.split('private async Task<bool> ReadRepostConfirma
 assert.match(readback, /NavigateOwnedListAsync\(firstPage, token\)/);
 assert.match(readback, /LocateOwnedListRepostAsync\(job, token, requireRepostButton: false\)/);
 assert.match(readback, /OwnedListRepost\.ConfirmsAttempt\(row, job\.PendingRepostBeforeStamp, attempt/);
-assert.match(pendingReconcile, /if \(!await ReadRepostConfirmationAsync\(job, url, token\)\) continue/);
+assert.match(pendingReconcile, /bool confirmed = await ReadRepostConfirmationAsync\(job, url, token, row => observed = row\)/);
+assert.match(pendingReconcile, /CanScheduleAfterQuietReadback/);
+assert.match(pendingReconcile, /now - prior\.SeenUtc < TimeSpan\.FromMinutes\(2\)/);
+assert.match(pendingReconcile, /job\.NextDueUtc = job\.Enabled \? now\.AddMinutes\(Math\.Max\(30, job\.IntervalMinutes\)\)/);
+assert.match(pendingReconcile, /!string\.Equals\(account, job\.SiteId/);
 assert.doesNotMatch(readback + pendingReconcile, /InspectOwnedListRepostAsync\(job, true, token\)/);
 assert.match(myListingsUi, /job\.RequiresReview = false;[\s\S]*?job\.LastStatus = "재등록 시각 변경 확인/);
 assert.match(models, /CharacterDisplay => string\.IsNullOrWhiteSpace\(Character\)/);
@@ -158,3 +163,4 @@ function readDetail(url) {
 assert.equal(readDetail('https://trade.itemmania.com/item/detail?tid=20260705075712345').listingNumber, '');
 assert.equal(readDetail('https://trade.itemmania.com/item/detail?tid=2026070507571234').listingNumber, '2026070507571234');
 console.log('PASS stale detail fallback, zero-post safety, batch approval, pacing and exact-ID read');
+

@@ -35,7 +35,8 @@ internal sealed partial class AutomationForm
                 ? "관리목록 복구 대기" :
                 _schedulerRunning ? "자동 실행 중" : _busy ? "작업 중" : "중지/대기";
             int enabled = _jobs.Count(job => job.Enabled && !job.RequiresReview);
-            int held = _jobs.Count(job => job.RequiresReview);
+            int held = _jobs.Count(job => job.RequiresReview && !job.CanAutoCheckHold);
+            int checking = _jobs.Count(job => job.CanAutoCheckHold);
             int prices = _jobs.Count(job => !string.IsNullOrWhiteSpace(job.PendingSitePriceTarget));
             DateTime? last = _jobs.Where(job => job.LastSucceededUtc.HasValue)
                 .Select(job => job.LastSucceededUtc).OrderByDescending(t => t).FirstOrDefault();
@@ -46,7 +47,7 @@ internal sealed partial class AutomationForm
                 : _system == "C"
                     ? (DualSystemNetwork.IsRouteVerified("C") ? " · VPN IP 검증됨" : " · VPN 미확인") : "";
             return $"{_system}: {state}{route}\n" +
-                $"   등록 대상 {enabled}/{_jobs.Count} · 가격 대기 {prices} · 확인 필요 {held}\n" +
+                $"   등록 대상 {enabled}/{_jobs.Count} · 가격 대기 {prices} · 자동 확인 {checking} · 확인 필요 {held}\n" +
                 $"   마지막 성공 {latest}";
         }
     }
@@ -89,9 +90,10 @@ internal sealed partial class AutomationForm
         get
         {
             int enabled = _jobs.Count(job => job.Enabled);
-            int pending = _jobs.Count(job => job.RequiresReview);
+            int pending = _jobs.Count(job => job.RequiresReview && !job.CanAutoCheckHold);
+            int checking = _jobs.Count(job => job.CanAutoCheckHold);
             string state = AutomationRecoveryStatus ?? (_schedulerRunning ? "실행 중" : _busy ? "작업 중" : "중지/대기");
-            return $"{state}   ·   전체 {_jobs.Count}   ·   자동 {enabled}   ·   확인 필요 {pending}";
+            return $"{state}   ·   전체 {_jobs.Count}   ·   자동 {enabled}   ·   자동 확인 {checking}   ·   확인 필요 {pending}";
         }
     }
 
