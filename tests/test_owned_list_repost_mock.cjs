@@ -458,3 +458,37 @@ function evaluate(rows, { number = id, name = title, click = false,
   assert.deepEqual(item.clicks,[id]);
   console.log('PASS live LI shape exact ID, one repost button and site timestamp; no wrong actions');
 }
+
+// Live Dec 19 confirmation: a separate alertdialog with a dedicated button.
+// Test the actual shipped C# snippet rather than a reimplemented selector.
+{
+  const automation = fs.readFileSync(path.join(__dirname,'../AppSource/AutomationForm.cs'),'utf8');
+  const code = automation.slice(automation.indexOf('private async Task ConfirmExactRegistrationDialogAsync'))
+    .match(/string script = """([\s\S]*?)"""/)[1];
+  const route='/myroom/buy/registered';
+  const copy='재등록 하시겠습니까?\n\n등록 시간이 현재로 갱신되어 목록 상단에 다시 노출되고,\n만료 기간이 연장됩니다.\n\n취소\n재등록하기';
+  function scenario({armed=id, marker=id, text=copy, role='alertdialog', count=1, path=route, hostname='www.itemmania.com', disabled=false, age=0, confirmText='재등록하기'}={}){
+    let clicks=0;
+    const button=(label,blocked=false)=>({innerText:label,disabled:blocked,getClientRects:()=>[1],
+      getAttribute:k=>k==='type'?'button':null,click:()=>clicks++});
+    const dialog={innerText:text,getClientRects:()=>[1],getAttribute:k=>k==='role'?role:null,
+      querySelectorAll:()=>[button('취소'),button(confirmText,disabled)]};
+    const document={querySelectorAll:selector=>selector.includes('alertdialog')?Array(count).fill(dialog):[],
+      __vantaOwnedRepostConfirmation:{number:marker,path:route,at:Date.now()-age}};
+    const scope={document,location:{protocol:'https:',hostname,pathname:path},getComputedStyle:()=>({visibility:'visible'})};
+    const run=()=>vm.runInNewContext(code.replace('__ARMED_REPOST__',JSON.stringify(armed)),scope,{timeout:1000}).status;
+    return {run,clicks:()=>clicks};
+  }
+  const exact=scenario();
+  assert.equal(exact.run(),'modern-repost-confirmed');
+  assert.equal(exact.run(),'ambiguous-confirmation');
+  assert.equal(exact.clicks(),1,'must never confirm twice');
+  for(const option of [{marker:other},{armed:''},{text:copy+' 유료 등록'},{count:2},{role:'dialog'},
+    {disabled:true},{age:16000},{confirmText:'확인'},{path:'/myroom/sell/registered'},{hostname:'evil.example'}]){
+    const test=scenario(option);
+    assert.notEqual(test.run(),'modern-repost-confirmed',JSON.stringify(option));
+    assert.equal(test.clicks(),0,JSON.stringify(option));
+  }
+  const waiting=scenario({count:0});assert.equal(waiting.run(),'not-confirmed');assert.equal(waiting.clicks(),0);
+  console.log('PASS live modern confirmation copy, one-shot row arm, no foreign or ambiguous approval');
+}
